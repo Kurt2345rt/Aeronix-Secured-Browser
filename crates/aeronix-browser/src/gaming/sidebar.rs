@@ -36,7 +36,7 @@ const APPS: &[(&str, &str, &str)] = &[
 /// Panels the sidebar page draws itself.
 const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "setup"];
 /// The settings the sidebar may change.
-const KEYS: &[&str] = &["gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_tab_cap"];
+const KEYS: &[&str] = &["gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap"];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
 const RAIL: f64 = 48.0;
 const HEADER: f64 = 44.0;
@@ -543,13 +543,14 @@ impl App {
             choices.iter().map(|(value, label)| json!({"act": act, "arg": value, "label": label, "check": self.settings.s(key) == *value})).collect()
         };
         items.push(json!({"label": "Icon position", "sub": radio("gx-place", "gx_apps_place", &[("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")])}));
-        items.push(json!({"label": "Panel mode", "sub": radio("gx-mode", "gx_mode", &[("multitask", "Multitask (side by side)"), ("overlay", "Overlay (over the page)")])}));
+        items.push(json!({"label": "Icon size", "sub": radio("gx-size", "gx_icon_size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])}));
+        items.push(json!({"label": "Panel mode", "sub":radio("gx-mode", "gx_mode", &[("multitask", "Multitask (side by side)"), ("overlay", "Overlay (over the page)")])}));
         items.push(item("settings", "gaming", "Gaming settings", ""));
         let (e, top) = (self.edge(), self.top_h());
         self.show_menu(items, e + x, e + top + y);
     }
 
-    /// Panel mode and icon position. Only while gaming mode is on.
+    /// Panel mode, icon position and icon size. Only while gaming mode is on.
     fn set_side_option(&mut self, key: &str, value: &str) {
         if self.gaming_on() {
             self.change_setting(key, &json!(value));
@@ -560,6 +561,7 @@ impl App {
     pub(crate) fn side_menu_action(&mut self, act: &str, arg: &str) {
         match act {
             "gx-place" => self.set_side_option("gx_apps_place", arg),
+            "gx-size" => self.set_side_option("gx_icon_size", arg),
             "gx-mode" => self.set_side_option("gx_mode", arg),
             "gx-addpage" => self.add_current_page(),
             "gx-limits" => {
