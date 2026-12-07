@@ -108,6 +108,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // an open panel makes the page narrower (multitask) or floats over it (overlay)
     ("gx_mode", Kind::Choice(&["multitask", "overlay"]), "multitask"),
     ("gx_apps_place", Kind::Choice(&["top", "middle", "bottom"]), "top"),
+    ("gx_icon_size", Kind::Choice(&["small", "medium", "large"]), "medium"),
     ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes"]), ""),
     ("gx_panel_width", Kind::Num(300, 700), "400"),
     ("gx_cpu_on", Kind::Bool, "true"),
