@@ -309,12 +309,13 @@ const PAGES = {
         tog('gx_tab_cap', 'Limit open tabs', 'While the RAM or CPU limiter is on, only as many tabs can be opened as those limits can carry' + (on && S.tabCap ? '. Right now: ' + S.tabCap + ' tabs' : '')) + '</div>' +
       '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
         row('Panel mode', 'Multitask puts the panel beside the page. Overlay floats it over the page and closes it when you go back', seg('gx_mode', [['multitask', 'Multitask'], ['overlay', 'Overlay']])) +
-        row('Icon position', 'Where the app and tool icons sit. The arrow stays at the top; History, Downloads, Settings and + stay at the bottom',seg('gx_apps_place', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])) + '</div>' +
+        row('Icon position', 'Where the app and tool icons sit. The arrow stays at the top; History, Downloads, Settings and + stay at the bottom',seg('gx_apps_place', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])) +
+        row('Icon size', 'How big the icons on the sidebar are', seg('gx_icon_size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])) + '</div>' +
       GX_APPS.map(([group, list]) => '<h2>' + group + '</h2><div class="card' + (on ? '' : ' locked') + '">' + list.map(appRow).join('') + '</div>').join('');
   },
   accessibility() {
     return head('Accessibility', 'Make pages easier to read.') + card(
-      slider('default_zoom', 'Default page zoom', 'Applied to every new tab', 50, 250, 10, '%'),
+      slider('default_zoom', 'Default page zoom', 'Applies to web pages, open ones too. Settings and History stay at 100%', 50, 250, 10, '%'),
       row('Reset zoom', 'Back to 100%', '<button class="btn" data-zoomreset>Reset</button>'));
   },
   shortcuts() {
@@ -345,7 +346,7 @@ const KW = {
   block_ads: 'adblock ads trackers tracking', popup_guard: 'popup pop-up pop under new window tab ads', redirect_guard: 'redirect popup popunder new window hijack', overlay_guard: 'overlay invisible click trap hijack', https_only: 'secure ssl tls encryption', fingerprint: 'tracking canvas privacy', site_watch: 'phishing malware scam dangerous warning', update_lists: 'phishing list download threats update easylist easyprivacy adblock filter',
   send_gpc: 'global privacy control do not sell', send_dnt: 'do not track', tab_width: 'size tabs', tab_style: 'corners shape rounded square', close_button: 'x tab',
   url_display: 'address bar url domain', show_home: 'home page button', show_bookmarks_bar: 'favorites bar', animations: 'motion transition smooth reduce',
-  gx_tab_cap: 'gaming tab limit cap maximum how many tabs ram cpu', gx_mode: 'gaming sidebar overlay multitask split side by side',gx_apps_place: 'gaming sidebar apps icons position top middle bottom',
+  gx_tab_cap: 'gaming tab limit cap maximum how many tabs ram cpu', gx_mode: 'gaming sidebar overlay multitask split side by side',gx_apps_place: 'gaming sidebar apps icons position top middle bottom', gx_icon_size: 'gaming sidebar icons size small medium large bigger',
   default_zoom: 'text size scale magnify', startup: 'open launch restore session', theme: 'dark light', accent: 'color colour'
 };
 const keyOf = (u) => { const e = u.querySelector('[data-sw],[data-rg],[data-seg]'); return e ? (e.dataset.sw || e.dataset.rg || e.dataset.seg) : ''; };
