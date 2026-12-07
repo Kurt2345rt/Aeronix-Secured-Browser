@@ -1,0 +1,71 @@
+# Aeronix Browser
+
+A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar.
+
+The interface, tabs, Shields, HTTPS upgrades and Site Watch checks are Aeronix's own code. Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps patched. Brave takes the same approach with Chromium: a new web engine written from scratch would be far less safe than one with Chromium's security team behind it.
+
+## Install
+
+Download `AeronixBrowserSetup.exe` from this repository's **Releases** page and run it. It installs for the current user, with no administrator rights, in `%LOCALAPPDATA%\Programs\Aeronix Browser`, with Start menu and optional desktop shortcuts and an entry in Windows Settings, Apps. Uninstalling there lets you keep or delete your data. `--quiet` installs or uninstalls without a window.
+
+The program is not code-signed, so Windows may warn before running it.
+
+## Build it yourself
+
+You need 64-bit Windows, [Rust](https://rustup.rs) (the MSVC toolchain) and the Visual Studio C++ Build Tools.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+The browser and its installer are written to `dist\`.
+
+| Folder | What is in it |
+|---|---|
+| `crates/aeronix-browser` | the browser |
+| `crates/aeronix-core` | the engine shared with Aeronix Antivirus: download and site checks |
+| `crates/aeronix-browser-setup` | the installer and uninstaller |
+| `crates/aeronix-app/ui` | the look the installer shares with Aeronix Antivirus |
+| `assets` | logo and icon |
+
+## Features
+
+- **Shields:** network-level ad and tracker blocking with **EasyList** and **EasyPrivacy**, matched by Brave's open-source ad-block engine, on top of Aeronix's own list of about 260 networks and Edge tracking prevention. Requests and ad frames are stopped before they leave the PC, empty ad boxes are hidden, and YouTube video ads are skipped (YouTube changes often, so this part can fall behind). The lists are downloaded from easylist.to and refreshed daily; until the first download only the built-in list is used. Shields can be turned off per site.
+- **Pop-up ads:** on every site, a page may open another site only for a link you click, or to sign in, pay or share. Anything else is stopped, with **Open it anyway** in the address bar. Sites that open their own pages in new windows still can.
+- **Redirect Guard:** stops a page from sending your tab to advertising: to ad networks and listed ad addresses, to addresses that look like ad tracking, or right after it opened a window. A site seen using a redirect network, or one you choose, is *guarded*: nothing leaves it (redirect, server redirect or pop-up) without your say. A chip in the address bar shows what was stopped, with **Open it anyway** and **Allow pop-ups and redirects here**. Addresses you type, bookmarks and back/forward are never held.
+- **Click-trap remover:** deletes invisible full-screen layers that turn any click into an ad, while leaving menus, dialogs, upload areas and games alone. It is a set of rules, not a guarantee: turn Shields off for a site if something there stops responding.
+- **Gaming mode** (gamepad button, Ctrl+Shift+G or the main menu): limits what the browser takes from a game, with an animation when it switches and a sidebar on the left. The new tab page reads **Aeronix Browser Gaming** while it is on. Pressing the grayed Gaming section in Settings asks whether to turn it on.
+  - **Tab limit** (on by default): while the RAM or CPU limiter is on, only as many tabs open as they can carry. By memory: (limit in MB - 500) / 200. By processor, when under 100%: processor threads x share x 4. The smaller number counts, between 3 and 50 (the default 4 GB gives 17). These are rough planning figures, not a measurement of your pages. Settings, History and sidebar apps do not count, and tabs restored at startup are never dropped. Turn it off in the Limiters panel or Settings > Gaming.
+  - **Sidebar:** a slim strip of icons in groups; the arrow at its top opens and closes the panel beside it. In **multitask** mode (the default) the page makes room for an open panel and you use both side by side; in **overlay** mode the panel floats over the page and closes when you click back on the page. In both, it stays open as you change, open or close tabs. Switch with the button in the panel's title row, the sidebar's right-click menu or Settings > Gaming. The arrow stays at the very top of the strip and History, Downloads, Settings and + at the very bottom. The app and tool icons between them stay together as one block that can sit at the top, middle or bottom.
+  - **Apps in the sidebar:** it starts with Messenger, WhatsApp and Discord. Telegram, Facebook, Instagram, X, Twitch, YouTube, Spotify, TikTok, Reddit and Steam can be added by right-clicking the sidebar, with +, or in Settings > Gaming (locked while gaming mode is off). Up to 8 websites of your own can be added too: type an address or add the page you are on with +, or right-click an empty part of the sidebar. Right-click an app to open it in a tab, mute just that app, close it or remove it. A red number on an icon shows unread messages, for sites that put the count in their title, once the app has been opened. Each opens beside your page, with the same Shields and site checks as a tab, and keeps running until you close it, remove it or turn gaming mode off. Drag the panel edge to resize it; some sites need more width than others. The icons of the apps that come with the browser are drawn by it, so none of them is contacted until you open it. A website you add shows its own icon: it is taken from the page if that is the one you are on, otherwise fetched over HTTPS from the site itself (never through an icon service), and kept on this PC. A site that gives none shows a coloured globe until you open it.
+  - **Sidebar tools:** limiters, tab list, cleaner (cache, cookies, history, download list: only what you tick), themes, notes (saved on this PC), screenshot of the page, mute everything, history, downloads and settings.
+  - **Themes:** eight animated gaming backgrounds, plus your own picture, for new tabs while gaming mode is on. Tick several and each new tab shows the next one; tick none to keep your usual background.
+  - **CPU limiter:** caps all of the browser together at a share of the processor (50% by default), using a Windows job object. Programs opened from the downloads list or the menu are not part of it. A very low cap also makes busy pages and the interface sluggish.
+  - **RAM limiter** (4 GB by default): while the browser is over it, background tabs are put to sleep one at a time, longest unused first. Tabs playing sound are left alone, and the page in front is never shrunk, so a single heavy page can stay over the limit.
+  - **Bandwidth limiter** (off by default): download and upload speed for each tab, including its embedded frames; background tabs get a quarter. It is per tab and per embedded site, not one total. Downloads share one limit and are held to it by pausing and resuming, so they arrive in bursts and a small file can finish early. It has not been tested on live calls (WebRTC) or WebSocket connections; assume they are not limited.
+  - Also: live CPU, RAM and network graphs, the busiest tabs with sleep and close buttons, **Free memory now**, quick links, limits only while you are in another program, turning on by itself when a game takes the full screen, and muting background tabs.
+- **HTTPS everywhere:** http:// addresses are upgraded. When a site has no secure version, a page asks before opening the insecure one.
+- **Fingerprinting protection:** per-site, per-session noise in canvas, audio and WebGL readings, and fixed CPU and memory values.
+- **Site Watch:** the same phishing checks as Aeronix, plus the dangerous-site list and the sites you blocked, shown as a full warning page before anything loads. Aeronix copies its lists to `%LOCALAPPDATA%\AeronixAntivirus\BrowserFeed` because the browser runs with normal rights.
+- **Privacy:** Global Privacy Control (`Sec-GPC`), no hyperlink-auditing pings, WebRTC cannot leak your local IP address, history that stays on this PC and can be turned off, private tabs, optional clearing of all data at close, password saving off by default, and links cannot silently start other programs (`mailto:`, app links). Microsoft SmartScreen stays on for sites and downloads.
+- **Window:** no title bar. Tabs sit in the top row next to the minimize, maximize and close buttons; drag the empty part of the row to move the window, double-click it to maximize. Tabs and bookmarks can be dragged to reorder, tabs can be pinned and muted, and tab, bookmark and tab-strip right-click menus are built in (bookmarks: open, new tab, private tab, edit, copy link, **Remove bookmark**).
+- **Tab menu:** besides the usual tab actions, an Aeronix section with a **Site safety check** (encryption, dangerous-site list, what Shields blocked), Shields on or off for that site, **Copy link without trackers**, and **Forget this site** (its cookies, stored data and history). Menus close on a click anywhere else.
+- **Settings:** a full page (menu, then Settings, or Ctrl+,) with a left sidebar: Appearance (4 themes, accent colour, tab width and side panel width sliders, animations, home button, bookmarks bar), Shields, Privacy and security (WebRTC, clear on exit, camera, location and notification blocking), Search engine (plus a custom one), On startup (new tab, continue where you left off, or a page), Downloads folder, Bookmarks (import from Brave, Chrome or Edge), Performance (hardware acceleration, Memory Saver, smooth scrolling, dark mode for sites), Accessibility (default zoom), Shortcuts, Reset. Options that change Chromium's start-up flags show a **Restart now** banner.
+- **Settings search:** a search box at the top of Settings finds any option by name, description or related words ("gpu", "dark", "cookies"). Press `/` to jump to it. More options: tab shape, close button, address bar style, toolbar buttons, new tab clock and background, pop-up blocking, autoplay blocking and turning off WebGL.
+- **New tab page:** clock and greeting, and sites under the search box that you choose with **Customize**: your own list (starts empty; add, edit, remove, drag to reorder, up to 48), your bookmarks, recently visited, or none. The star button, tab menu and bookmark menu can add a page to your own list. "Recently visited" keeps up to 24 sites in `recent.json` only while it is chosen; private tabs are never listed.
+- **Main menu** (three-line button): new tab, window, private tab and private window; Shields and Aeronix Antivirus; history and recently closed tabs; bookmarks; downloads; delete browsing data; zoom and full screen; print, find, save as PDF, screenshot, developer tools and help. A new window shares your settings and bookmarks; only the first window's tabs are restored next time.
+- **Address bar suggestions:** typing lists matching sites and pages from your history, bookmarks and quick access sites, plus well-known sites by their short names (`yt` is youtube.com, `fb` is facebook.com, `gh` is github.com). The highlighted row is what Enter opens; arrows or Tab move, Escape closes. Clicking the box shows the pages you visited last. Suggestions are worked out on your PC: nothing you type is sent anywhere before you open it.
+- **History** (Ctrl+H): searchable, grouped by day, remove single pages or everything. Up to 5,000 visits in `history.log`; private tabs are never recorded.
+- **Download checking:** every finished download is checked by the Aeronix engine (known-malware list, disguised names, tampered signatures, program and script heuristics). Known malware is renamed to `.dangerous` so it cannot be run by accident; suspicious files ask before opening. With Aeronix Antivirus installed the browser uses its full signature list. A download is followed to its end even if you close the tab that started it, and one that breaks off is marked failed after about half a minute. Closing the whole browser still stops it.
+- Keyboard shortcuts come from the browser engine, so websites cannot send browser commands. Dangerous pop-up windows open as tabs with the warning page.
+- **Panels:** the side panel slides in while the page glides over to make room, and its left edge can be dragged to resize it. Find on page (Ctrl+F) shows the match count.
+- Search: DuckDuckGo by default; Brave Search, Startpage, Google, Bing or your own address in Settings.
+- Shortcuts: Ctrl+T, Ctrl+N, Ctrl+Shift+N (private window), Ctrl+P, F11, Ctrl+Shift+Delete, Ctrl+W, Ctrl+Shift+T, Ctrl+L, Ctrl+Tab, Ctrl+1..9, Ctrl+D, Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+Shift+G (gaming mode), Ctrl+,, F5, F12.
+- Profile and settings: `%LOCALAPPDATA%\AeronixAntivirus\Browser`. The uninstaller removes them unless you keep your data.
+- Needs the WebView2 Runtime, which Windows 11 and most Windows 10 PCs already have.
+
+## Licence
+
+Copyright (C) 2026 Kurt Eronn Martin. All rights reserved.
+
+Other people's work keeps its own licence, including Microsoft Edge WebView2, [adblock-rust](https://github.com/brave/adblock-rust) by Brave (MPL 2.0), the [EasyList and EasyPrivacy](https://easylist.to/) block lists (downloaded while the browser runs, not part of this repository), [Slint](https://slint.dev/) (used by the installer) and the other Rust libraries listed in `Cargo.lock`.
