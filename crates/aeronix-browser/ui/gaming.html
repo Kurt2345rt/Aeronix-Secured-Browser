@@ -23,17 +23,20 @@ button { cursor: pointer; }
 .group { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .group[hidden] { display: none; }
 .sep { flex: none; width: 22px; height: 1px; margin: 4px auto; background: var(--line); }
-.rb { position: relative; flex: none; width: 36px; height: 28px; margin: 0 auto; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: color var(--dur), background var(--dur); }
-.rb svg { width: 17px; height: 17px; }
+/* Icon size: small, medium (the values written into the rules below) or large. */
+#rail[data-size=small] { --btn-h: 24px; --art: 14px; --pic: 16px; --globe: 11px; }
+#rail[data-size=large] { --btn-w: 42px; --btn-h: 33px; --art: 22px; --pic: 25px; --globe: 17px; }
+.rb { position: relative; flex: none; width: var(--btn-w, 36px); height: var(--btn-h, 28px); margin: 0 auto; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: color var(--dur), background var(--dur); }
+.rb svg { width: var(--art, 17px); height: var(--art, 17px); }
 .rb:hover { color: var(--c, var(--text)); background: var(--hover); }
 .rb.on { color: var(--gx); background: color-mix(in srgb, var(--gx) 14%, transparent); }
-.rb.on::before { content: ""; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 2px; border-radius: 0 2px 2px 0; background: var(--gx); }
+.rb.on::before { content: ""; position: absolute; left: calc((var(--btn-w, 36px) - var(--rail)) / 2);top: 6px; bottom: 6px; width: 2px; border-radius: 0 2px 2px 0; background: var(--gx); }
 .rb.live::after { content: ""; position: absolute; right: 5px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--side); }
 
 /* A website of the user's own shows its icon, on a light backing so dark ones stay visible. */
-.fav { flex: none; width: 19px; height: 19px; padding: 2px; border-radius: 5px; background: #e9eef9; object-fit: contain; }
-.tile { flex: none; width: 19px; height: 19px; border-radius: 5px; display: flex; align-items: center; justify-content: center; color: #fff; background: hsl(var(--h) 55% 42%); }
-.rb .tile svg, .opt .tile svg { width: 13px; height: 13px; }
+.fav { flex: none; width: var(--pic, 19px); height: var(--pic, 19px); padding: 2px; border-radius: 5px; background: #e9eef9; object-fit: contain; }
+.tile { flex: none; width: var(--pic, 19px); height: var(--pic, 19px); border-radius: 5px; display: flex; align-items: center; justify-content: center; color: #fff; background: hsl(var(--h) 55% 42%); }
+.rb .tile svg, .opt .tile svg { width: var(--globe, 13px); height: var(--globe, 13px); }
 .rb .count { position: absolute; top: 0; right: 1px; min-width: 14px; height: 13px; padding: 0 3px; border-radius: 7px; background: #f0323c; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; box-shadow: 0 0 0 2px var(--side); animation: pop var(--dur) var(--ease); }
 .rb .hush { position: absolute; left: 2px; bottom: 1px; display: flex; border-radius: 50%; background: var(--side); color: var(--amber); }
 .rb .hush svg { width: 10px; height: 10px; stroke-width: 2.4; }
@@ -267,6 +270,8 @@ h3:first-child { margin-top: 2px; }
     <h3>Social and media</h3><div class="list" id="set-social"></div>
     <h3>Where the app and tool icons sit</h3>
     <div class="seg3" id="places"><button class="btn" data-place="top">Top</button><button class="btn" data-place="middle">Middle</button><button class="btn" data-place="bottom">Bottom</button></div>
+    <h3>Icon size</h3>
+    <div class="seg3" id="sizes"><button class="btn" data-size="small">Small</button><button class="btn" data-size="medium">Medium</button><button class="btn" data-size="large">Large</button></div>
   </div>
   <div id="grip" title="Drag to resize"></div>
 </section>
@@ -387,6 +392,14 @@ $('places').addEventListener('click', (e) => {
   const b = e.target.closest('[data-place]');
   if (b) post({ cmd: 'set', key: 'gx_apps_place', value: b.dataset.place });
 });
+$('sizes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-size]');
+  if (b) post({ cmd: 'set', key: 'gx_icon_size', value: b.dataset.size });
+});
+function iconSize(size) {
+  $('rail').dataset.size = size;
+  for (const b of $('sizes').children) b.classList.toggle('on', b.dataset.size === size);
+}
 $('setup').addEventListener('change', (e) => {
   if (!e.target.dataset.app) return;
   const value = [...document.querySelectorAll('input[data-app]:checked')].map((x) => x.dataset.app).join(',');
@@ -505,6 +518,7 @@ window.__gx = (d) => {
   $('toggle').innerHTML = icon(d.open ? I.collapse : I.expand);
   $('toggle').title = d.open ? 'Hide panel' : 'Expand sidebar';
   buildApps(s.gx_apps, s.gx_apps_place, d.sites);
+  iconSize(s.gx_icon_size);
   for (const b of document.querySelectorAll('#rail [data-panel]')) {
     const id = b.dataset.panel, n = d.unread[id] || 0;
     b.classList.toggle('on', d.open && id === d.panel);
