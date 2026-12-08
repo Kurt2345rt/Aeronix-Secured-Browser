@@ -24,6 +24,18 @@ use webkit2gtk::{
 const LOGO: &[u8] = include_bytes!("../../assets/logo.png");
 const HOME: &str = include_str!("../home.html");
 const WARNING_TITLE: &str = "Warning - Aeronix";
+const STYLE: &str = "
+window { background-color: #0b1020; color: #e9eef9; }
+button { background-image: none; background-color: #18213a; color: #e9eef9; border: 1px solid #27345a; border-radius: 8px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
+button:hover { background-color: #222e52; }
+button:disabled { background-color: #11182c; color: #566184; }
+entry { background-image: none; background-color: #121a32; color: #e9eef9; border: 1px solid #27345a; border-radius: 16px; box-shadow: none; padding: 2px 12px; caret-color: #22c5eb; }
+entry:focus { border-color: #3d7bff; }
+notebook, notebook > header, notebook > stack { background-color: #0b1020; border-color: #233056; }
+notebook > header tab { color: #8d9abb; }
+notebook > header tab:checked { color: #ffffff; background-color: #18213a; box-shadow: inset 0 -3px #3d7bff; }
+notebook > header tab button { background-color: transparent; border-color: transparent; }
+";
 
 /// What all windows share.
 struct Browser {
@@ -61,9 +73,7 @@ fn main() {
         eprintln!("Aeronix needs a desktop to run on.");
         std::process::exit(1);
     }
-    if let Some(settings) = gtk::Settings::default() {
-        settings.set_gtk_application_prefer_dark_theme(true);
-    }
+    dress();
 
     // The self-test keeps its cookies and files away from your own.
     let own = if testing { "aeronix-browser-selftest" } else { "aeronix-browser" };
@@ -104,6 +114,20 @@ fn main() {
         }
     });
     gtk::main();
+}
+
+/// The Aeronix colours, whatever the desktop's own theme is.
+fn dress() {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_application_prefer_dark_theme(true);
+    }
+    let style = gtk::CssProvider::new();
+    if let Err(why) = style.load_from_data(STYLE.as_bytes()) {
+        eprintln!("The colours could not load: {why}");
+    }
+    if let Some(screen) = gdk::Screen::default() {
+        gtk::StyleContext::add_provider_for_screen(&screen, &style, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
 }
 
 /// A folder only you can read.
@@ -231,8 +255,11 @@ impl Window {
         let forward = button("go-next-symbolic", "Forward (Alt+Right)");
         let reload = button("view-refresh-symbolic", "Reload (Ctrl+R)");
         let home = button("go-home-symbolic", "Home");
-        let tab = button("tab-new-symbolic", "New tab (Ctrl+T)");
-        let secret = button("view-conceal-symbolic", "New private window (Ctrl+Shift+N)");
+        // Words, because many desktops have no icon for these two.
+        let tab = gtk::Button::with_label("+");
+        tab.set_tooltip_text(Some("New tab (Ctrl+T)"));
+        let secret = gtk::Button::with_label("Private");
+        secret.set_tooltip_text(Some("New private window (Ctrl+Shift+N)"));
         let address = gtk::Entry::new();
         address.set_placeholder_text(Some(if private { "Private: search or type an address" } else { "Search or type an address" }));
         address.set_hexpand(true);

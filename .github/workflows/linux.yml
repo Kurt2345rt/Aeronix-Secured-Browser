@@ -23,24 +23,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb imagemagick dbus-x11 adwaita-icon-theme
 
-      - name: Let the web page sandbox start
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # As on a real Ubuntu desktop, whatever this test machine's own setting is.
+      - name: Keep Ubuntu's sandbox rule on
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
 
       - name: Unit tests
         run: cargo test --locked --manifest-path linux/Cargo.toml
 
-      - name: Build
-        run: cargo build --release --locked --manifest-path linux/Cargo.toml
+      - name: Install it the way a person would
+        run: sh linux/install.sh
 
       - name: Self-test in a real window
-        run: xvfb-run -a dbus-run-session -- linux/target/release/aeronix-browser --self-test
+        run: xvfb-run -a dbus-run-session -- aeronix-browser --self-test
 
       - name: Take pictures
         run: |
           mkdir pictures
           cat > pictures.sh <<'END'
           take() {
-            linux/target/release/aeronix-browser $2 &
+            aeronix-browser $2 &
             sleep 12
             import -window root "pictures/$1.png"
             kill $!
