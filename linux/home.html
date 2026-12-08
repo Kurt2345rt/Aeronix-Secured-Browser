@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="{class}">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; color: #e9eef9; font: 15px/1.5 sans-serif; text-align: center; background: radial-gradient(60vw 55vh at 20% -10%, #3d7bff4d, transparent 70%), radial-gradient(50vw 45vh at 95% 0%, #22c5eb2e, transparent 70%), #070a13; }
+  main { width: 100%; max-width: 580px; }
+  img { width: 104px; height: 104px; }
+  h1 { font-size: 30px; letter-spacing: 4px; margin: 8px 0 24px; color: #cfe8ff; }
+  form { display: flex; height: 54px; border-radius: 27px; background: #121a32; border: 1px solid #27345a; padding: 0 22px; }
+  form:focus-within { border-color: #3d7bff; }
+  input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font-size: 16px; outline: none; }
+  p { margin-top: 22px; color: #8d9abb; font-size: 13px; }
+  .private body { background: radial-gradient(60vw 55vh at 20% -10%, #8b5cf655, transparent 70%), #0b0714; }
+  .private form { background: #1d1233; border-color: #3d2a66; }
+  .shown { display: none; }
+  .private .shown { display: block; }
+  .private .normal { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="{logo}" alt="Aeronix">
+  <h1>{name}</h1>
+  <form id="search"><input id="words" type="search" placeholder="Search Google" aria-label="Search" autocomplete="off"></form>
+  <p class="normal">Ads and trackers are blocked, dangerous addresses are stopped, and web pages run in a sandbox.</p>
+  <p class="shown">This window keeps no history, cookies or site data, and closing it erases everything. Websites and your internet provider can still see what you visit. Files you download stay on your computer.</p>
+</main>
+<script>
+  document.getElementById('search').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const words = document.getElementById('words').value.trim();
+    if (words) location.href = 'https://www.google.com/search?q=' + encodeURIComponent(words);
+  });
+</script>
+</body>
+</html>

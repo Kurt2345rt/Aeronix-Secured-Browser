@@ -1,0 +1,146 @@
+//! What the browser decides about addresses. Nothing here needs a window.
+
+use std::collections::BTreeSet;
+
+#[allow(dead_code)]
+#[path = "../../crates/aeronix-core/src/webcheck.rs"]
+mod webcheck;
+
+const SEARCH: &str = "https://www.google.com/search?q=";
+
+/// Parts of a link that only tell advertisers where you clicked (and anything starting "utm_").
+pub const TRACKING: &[&str] = &[
+    "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "igshid", "li_fat_id", "mc_eid", "_hsenc",
+    "_hsmi", "vero_id", "oly_enc_id", "oly_anon_id", "s_cid",
+];
+
+pub struct Danger {
+    pub host: String,
+    /// 2: dangerous, 1: suspicious.
+    pub level: u8,
+    pub reason: String,
+}
+
+/// Why visiting `address` is a bad idea, or None.
+pub fn danger(address: &str) -> Option<Danger> {
+    let url = url::Url::parse(address).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = webcheck::clean_host(url.host_str()?)?;
+    webcheck::patterns(&host).map(|t| Danger { host, level: t.level, reason: t.reason })
+}
+
+/// The address without its tracking parts; everything else is left exactly as written.
+pub fn clean(address: &str) -> String {
+    let (before, fragment) = match address.find('#') {
+        Some(i) => address.split_at(i),
+        None => (address, ""),
+    };
+    let Some((base, query)) = before.split_once('?') else {
+        return address.to_string();
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|part| {
+            let name = part.split('=').next().unwrap_or("").to_ascii_lowercase();
+            !(name.starts_with("utm_") || TRACKING.contains(&name.as_str()))
+        })
+        .collect();
+    if kept.len() == query.split('&').count() {
+        address.to_string()
+    } else if kept.is_empty() {
+        format!("{base}{fragment}")
+    } else {
+        format!("{base}?{}{fragment}", kept.join("&"))
+    }
+}
+
+/// What was typed: an address, or words to search for.
+pub fn address_for(typed: &str) -> String {
+    let text = typed.trim();
+    let lower = text.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        return clean(text);
+    }
+    let front = text.split(['/', '?', '#']).next().unwrap_or("");
+    let (host, port) = front.split_once(':').unwrap_or((front, ""));
+    let looks_like_host = !text.contains(char::is_whitespace)
+        && port.chars().all(|c| c.is_ascii_digit())
+        && (host.eq_ignore_ascii_case("localhost") || host.rsplit_once('.').is_some_and(|(name, end)| !name.is_empty() && end.len() >= 2));
+    if looks_like_host {
+        // Pages on this PC rarely have HTTPS; everything else starts secure.
+        let scheme = if webcheck::is_local_host(&host.to_ascii_lowercase()) { "http" } else { "https" };
+        return clean(&format!("{scheme}://{text}"));
+    }
+    let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+    format!("{SEARCH}{words}")
+}
+
+/// The blocking rules in WebKit's own format: use HTTPS, and stop other companies' ads and trackers.
+pub fn filter_rules() -> String {
+    let rule = |filter: &str, extra: &str, action: &str| format!(r#"{{"trigger":{{"url-filter":"{filter}"{extra}}},"action":{{"type":"{action}"}}}}"#);
+    let mut rules = vec![rule("^http://", "", "make-https")];
+    // Except on this PC and the home network. Written as JSON text, so "\\." is one escaped dot.
+    for local in [
+        r"^http://([^/:]*\\.)?localhost[:/]",
+        r"^http://[^/:.]+[:/]",
+        r"^http://[^/:]*\\.local[:/]",
+        r"^http://[^/:]*\\.lan[:/]",
+        r"^http://[^/:]*\\.home[:/]",
+        r"^http://[^/:]*\\.internal[:/]",
+        r"^http://127\\.[0-9]+\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://10\\.[0-9]+\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://192\\.168\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://169\\.254\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://172\\.1[6-9]\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://172\\.2[0-9]\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://172\\.3[01]\\.[0-9]+\\.[0-9]+[:/]",
+        r"^http://\\[",
+    ] {
+        rules.push(rule(local, "", "ignore-previous-rules"));
+    }
+    let domains: BTreeSet<&str> = [webcheck::AD_NETWORKS, webcheck::TRACKERS, webcheck::TRACKER_ROOTS].concat().into_iter().collect();
+    for domain in domains {
+        let filter = format!(r"^[a-z]+://([^/:]*\\.)?{}[:/]", domain.replace('.', r"\\."));
+        rules.push(rule(&filter, r#","load-type":["third-party"]"#, "block"));
+    }
+    format!("[{}]", rules.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removes_only_the_tracking_parts() {
+        assert_eq!(clean("https://a.com/p?utm_source=x&id=1&fbclid=2#top"), "https://a.com/p?id=1#top");
+        assert_eq!(clean("https://a.com/p?gclid=1"), "https://a.com/p");
+        assert_eq!(clean("https://a.com/p?q=a+b&x"), "https://a.com/p?q=a+b&x");
+        assert_eq!(clean("https://a.com/#/p?utm_source=x"), "https://a.com/#/p?utm_source=x");
+    }
+
+    #[test]
+    fn typed_text_becomes_an_address_or_a_search() {
+        assert_eq!(address_for("example.com/a"), "https://example.com/a");
+        assert_eq!(address_for("localhost:8080"), "http://localhost:8080");
+        assert_eq!(address_for("what is rust"), format!("{SEARCH}what+is+rust"));
+        assert_eq!(address_for("javascript:alert(1)"), format!("{SEARCH}javascript%3Aalert%281%29"));
+    }
+
+    #[test]
+    fn warns_about_copies_of_real_sites() {
+        assert_eq!(danger("https://paypa1.com/login").map(|d| d.level), Some(2));
+        assert!(danger("https://www.paypal.com/").is_none());
+        assert!(danger("https://paypal.com@paypa1.com/").is_some());
+        assert!(danger("about:blank").is_none());
+    }
+
+    #[test]
+    fn the_rules_name_the_ad_networks() {
+        let rules = filter_rules();
+        assert!(rules.starts_with('[') && rules.ends_with(']'));
+        assert!(rules.contains(r"doubleclick\\.net[:/]"));
+        assert!(rules.contains("make-https"));
+    }
+}

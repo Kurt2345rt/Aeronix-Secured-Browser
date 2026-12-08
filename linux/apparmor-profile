@@ -1,0 +1,6 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile aeronix-browser /usr/local/bin/aeronix-browser flags=(unconfined) {
+  userns,
+}
