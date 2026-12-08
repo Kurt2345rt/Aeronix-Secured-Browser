@@ -34,4 +34,4 @@ Saved passwords, widgets, the network limit and a few more. See `linux/README.md
 
 ## Open source
 
-The Linux version is open source under the GNU GPL version 3 (`linux/LICENSE` lists the terms, `linux/README.md` the files it covers). The Windows and Android versions are not open source.
+Aeronix Browser is free software under the GNU GPL version 3, on Windows, Android and Linux. A changed version you share must keep the author's name and use a different name and logo (see `NOTICE.md`). Copyright (C) 2026 Kurt Eronn Martin.

@@ -49,17 +49,11 @@ translating and extensions.
 
 Copyright (C) 2026 Kurt Eronn Martin.
 
-The Linux version is open source under the [GNU General Public License, version 3](LICENSE). That
-covers the files that build it:
+The Linux version is free software under the [GNU General Public License, version 3](LICENSE), like
+the rest of this project. The names "Aeronix Antivirus" and "Aeronix Browser" and the logo are not
+licensed: a changed version you share must use a different name and logo. See
+[NOTICE.md](../NOTICE.md).
 
-- everything in `linux/`
-- in `crates/aeronix-browser/ui/`: `chrome.html`, `newtab.html`, `gaming.html`, `overlay.html`,
-  `drawer.html`, `settings.html`, `history.html`, `warning.html`, `insecure.html`, `arcade.html`,
-  `common.css`, `widgets.js` and `widgets.css`
-- `crates/aeronix-core/src/webcheck.rs`
-- `assets/logo.png`
-
-Everything else in this project, including the Windows and Android versions, is **not** open source.
 The Rust libraries it uses keep their own licences.
 
 ## How tested it is

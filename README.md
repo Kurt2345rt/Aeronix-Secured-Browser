@@ -1,6 +1,6 @@
 # Aeronix Browser
 
-A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar. A test version for Android is in `android/`, and an early, open-source version for Linux is in `linux/` (both below).
+A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar. A test version for Android is in `android/`, and an early version for Linux is in `linux/` (both below). All of it is [open source](#licence).
 
 The interface, tabs, Shields, HTTPS upgrades and Site Watch checks are Aeronix's own code. Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps patched. Brave takes the same approach with Chromium: a new web engine written from scratch would be far less safe than one with Chromium's security team behind it.
 
@@ -126,12 +126,14 @@ This writes `dist\AeronixBrowser-test.apk`, signed with a throwaway key for your
 
 To install it on Ubuntu 24.04 or newer, download the `.deb` file from the Linux release on the **Releases** page. What it does and does not have is in [linux/README.md](linux/README.md).
 
-## Licence
+## Licence and ownership
 
 Copyright (C) 2026 Kurt Eronn Martin.
 
-**Only the Linux version is open source**, under the [GNU General Public License, version 3](linux/LICENSE). That covers the files that build it, listed in [linux/README.md](linux/README.md#licence). Some of them are screens and checks that the Windows version also uses.
+Aeronix Browser is free software under the [GNU General Public License, version 3](LICENSE), on Windows, Android and Linux: you may use, study, change and share it. A shared copy or changed version must stay open source under the same licence and keep the author's name.
 
-Everything else, including the Windows and Android versions, is all rights reserved.
+**A changed version may not call itself Aeronix or use the Aeronix logo.** The full terms are in [NOTICE.md](NOTICE.md).
+
+The only official downloads are on this project's **Releases** page. A copy from anywhere else may be fake.
 
 Other people's work keeps its own licence, including Microsoft Edge WebView2, [adblock-rust](https://github.com/brave/adblock-rust) by Brave (MPL 2.0), the [EasyList and EasyPrivacy](https://easylist.to/) block lists (downloaded while the browser runs, not part of this repository), [Slint](https://slint.dev/) (used by the installer) and the other Rust libraries listed in `Cargo.lock`.
