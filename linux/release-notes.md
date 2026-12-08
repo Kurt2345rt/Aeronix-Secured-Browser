@@ -1,11 +1,16 @@
 **Early test version.** It passes its own tests on an Ubuntu 24.04 test machine, but nobody has used it by hand on a real Linux computer yet.
 
+## Fixed in 0.2.1
+
+- In gaming mode the sidebar covered the whole window, so the page looked empty.
+- Sidebar apps such as Messenger stretched over the whole window.
+
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
 1. Download the `.deb` file below.
 2. Open a terminal in your Downloads folder and run:
 
-       sudo apt install ./aeronix-browser_0.2.0_amd64.deb
+       sudo apt install ./aeronix-browser_0.2.1_amd64.deb
 
 3. Open **Aeronix Browser** from your apps.
 

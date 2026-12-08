@@ -100,7 +100,10 @@ pub struct Window {
     edge: gtk::Box,
     pub chrome: WebView,
     pub stack: gtk::Stack,
-    pub side_box: gtk::Overlay,
+    /// The sidebar and the apps in it lie on top of this, over `gap`; see `gaming::place`.
+    pub middle: gtk::Overlay,
+    pub gap: gtk::Box,
+    pub side_width: Rc<Cell<i32>>,
     pub side: WebView,
     pub splash: WebView,
     pub tabs: RefCell<Vec<Rc<Tab>>>,
@@ -239,14 +242,21 @@ impl Window {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
 
-        let side_box = gtk::Overlay::new();
-        side_box.add(&side);
-        side.show();
-        side_box.set_no_show_all(true);
-
-        let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        middle.pack_start(&side_box, false, false, 0);
-        middle.pack_start(&stack, true, true, 0);
+        // The page leaves a gap, and the sidebar and its apps are placed over it by hand. Left to
+        // GTK they take the width the page inside them would like, which can be the whole window.
+        let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.pack_start(&gap, false, false, 0);
+        row.pack_start(&stack, true, true, 0);
+        let middle = gtk::Overlay::new();
+        middle.add(&row);
+        side.set_no_show_all(true);
+        middle.add_overlay(&side);
+        let side_width: Rc<Cell<i32>> = Rc::default();
+        let (wide, rail) = (side_width.clone(), side.clone());
+        middle.connect_get_child_position(move |middle, child| {
+            Some(gaming::place(child == rail.upcast_ref::<gtk::Widget>(), wide.get(), middle.allocated_height()))
+        });
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.pack_start(&chrome, false, false, 0);
         column.pack_start(&middle, true, true, 0);
@@ -271,7 +281,9 @@ impl Window {
             edge,
             chrome,
             stack,
-            side_box,
+            middle,
+            gap,
+            side_width,
             side,
             splash,
             tabs: RefCell::new(Vec::new()),

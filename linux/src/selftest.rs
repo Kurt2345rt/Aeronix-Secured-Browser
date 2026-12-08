@@ -119,7 +119,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
 
         // Gaming mode.
         window.toggle_gaming();
-        let ok = wait(|| window.side_box.is_visible()).await;
+        let ok = wait(|| window.side.is_visible()).await;
         check(ok, "gaming mode shows the sidebar", String::new());
         let ok = wait_js(&window.side, "String(document.querySelectorAll('button').length > 5)").await;
         js(&window.side, "ipc.postMessage(JSON.stringify({cmd: 'panel', name: 'control'})), ''").await;
@@ -157,8 +157,8 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         // An app in the sidebar.
         window.side_message("site-add", &json!({"text": "example.com"}));
         window.open_panel("site:https://example.com");
-        let ok = wait(|| window.gx.borrow().open && window.side_box.children().len() > 1).await;
-        check(ok, "a website can be added to the sidebar and opened", format!("{}", window.side_box.children().len()));
+        let ok = wait(|| window.gx.borrow().open && window.middle.children().len() > 2).await;
+        check(ok, "a website can be added to the sidebar and opened", format!("{}", window.middle.children().len()));
 
         pause(2500).await;
         check(room(&window, 48 + 400), "a sidebar app takes only its own panel", widths(&window));
@@ -174,9 +174,9 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         window.close_menu();
 
         window.toggle_gaming();
-        let ok = wait(|| !window.side_box.is_visible()).await;
+        let ok = wait(|| !window.side.is_visible()).await;
         let free = window.browser.cap.borrow().in_force();
-        check(ok && window.side_box.children().len() == 1, "turning it off removes the sidebar and its apps", free.clone());
+        check(ok && window.middle.children().len() == 2, "turning it off removes the sidebar and its apps", free.clone());
         check(!available || free.is_empty() || free.starts_with("max"), "and lifts the CPU limit", free);
 
         println!("{} problem(s)", failed.get());
