@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use serde_json::{json, Value};
 use webkit2gtk::{
     SnapshotOptions, SnapshotRegion, WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
@@ -76,6 +76,16 @@ pub struct Meter {
     pub memory: u64,
     /// The processor limit is lifted because something is playing.
     eased: bool,
+}
+
+/// Where the sidebar (or an app in it) goes, in a space `height` tall with a sidebar `width` wide.
+pub fn place(is_sidebar: bool, width: i32, height: i32) -> gdk::Rectangle {
+    if is_sidebar {
+        gdk::Rectangle::new(0, 0, width.max(1), height.max(1))
+    } else {
+        // Under the sidebar's title row, and right of its icons.
+        gdk::Rectangle::new(RAIL, HEADER, (width - RAIL - 5).max(1), (height - HEADER).max(1))
+    }
 }
 
 pub fn on(window: &Window) -> bool {
@@ -266,7 +276,7 @@ impl Window {
                 gx.mute_all = false;
                 drop(gx);
                 for (_, app) in apps {
-                    self.side_box.remove(&app.view);
+                    self.middle.remove(&app.view);
                     // SAFETY: the app is out of the list and the window.
                     unsafe { app.view.destroy() };
                 }
@@ -277,10 +287,14 @@ impl Window {
             let gx = self.gx.borrow();
             (gx.open, gx.panel.clone(), gx.apps.clone(), gx.mute_all)
         };
-        self.side_box.set_visible(gaming && !self.is_full());
-        self.side_box.set_size_request(RAIL + if open { self.panel_width(&panel) } else { 0 }, -1);
+        let shown = gaming && !self.is_full();
+        let width = if !shown { 0 } else if open { RAIL + self.panel_width(&panel) } else { RAIL };
+        self.side_width.set(width);
+        self.gap.set_size_request(width, -1);
+        self.side.set_visible(shown);
+        self.middle.queue_resize();
         for (name, app) in &apps {
-            app.view.set_visible(open && *name == panel);
+            app.view.set_visible(shown && open && *name == panel);
             app.view.set_is_muted(app.muted.get() || mute_all);
         }
         let active = self.active.get();
@@ -327,10 +341,7 @@ impl Window {
             if running.is_none() {
                 let tab = self.new_view(None);
                 tab.view.set_zoom_level(APP_ZOOM);
-                tab.view.set_margin_start(RAIL);
-                tab.view.set_margin_top(HEADER);
-                tab.view.set_margin_end(5);
-                self.side_box.add_overlay(&tab.view);
+                self.middle.add_overlay(&tab.view);
                 tab.view.load_uri(&address);
                 self.gx.borrow_mut().apps.push((name.to_string(), tab));
             }
@@ -379,7 +390,7 @@ impl Window {
             at.map(|i| gx.apps.remove(i).1)
         };
         if let Some(app) = app {
-            self.side_box.remove(&app.view);
+            self.middle.remove(&app.view);
             // SAFETY: the app is out of the list and the window.
             unsafe { app.view.destroy() };
         }

@@ -5,7 +5,7 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Install (Ubuntu 24.04 or newer)
 
 1. Download the `.deb` file from the Linux release on this project's **Releases** page.
-2. In a terminal, from your Downloads folder: `sudo apt install ./aeronix-browser_0.2.0_amd64.deb`
+2. In a terminal, from your Downloads folder: `sudo apt install ./aeronix-browser_0.2.1_amd64.deb`
 
 ## Or build it yourself
 
@@ -61,6 +61,6 @@ The Rust libraries it uses keep their own licences.
 
 ## How tested it is
 
-GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. Nobody has used it by hand
-on a real Linux desktop yet. Downloads, menus and the sidebar apps' sign-in are not covered by the
+GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. It has had only a little use
+by hand, in a virtual machine. Downloads, menus and the sidebar apps' sign-in are not covered by the
 test.
