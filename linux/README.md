@@ -61,6 +61,6 @@ The Rust libraries it uses keep their own licences.
 
 ## How tested it is
 
-GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. Nobody has used it by hand
-on a real Linux desktop yet. Downloads, menus and the sidebar apps' sign-in are not covered by the
+GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. It has had only a little use
+by hand, in a virtual machine. Downloads, menus and the sidebar apps' sign-in are not covered by the
 test.

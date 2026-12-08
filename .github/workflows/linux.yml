@@ -118,3 +118,18 @@ jobs:
           gh release create "$GITHUB_REF_NAME" package/*.deb --verify-tag --prerelease \
             --title "Aeronix Browser for Linux (V${GITHUB_REF_NAME#linux-v}, early test)" \
             --notes-file linux/release-notes.md
+
+      # The Windows and Android release carries the Linux file too, so give it the new one.
+      - name: Put the new package in the main release as well
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_release=$(gh release view --json tagName --jq .tagName)
+          old=$(gh release view "$main_release" --json assets --jq '.assets[].name | select(startswith("aeronix-browser_"))')
+          if [ -z "$old" ] || [ "$old" = "$(basename package/*.deb)" ]; then exit 0; fi
+          before=${old#aeronix-browser_}
+          before=${before%%_*}
+          gh release upload "$main_release" package/*.deb
+          gh release delete-asset "$main_release" "$old" --yes
+          gh release view "$main_release" --json body --jq .body | sed "s/${before//./\\.}/${GITHUB_REF_NAME#linux-v}/g" > notes.md
+          gh release edit "$main_release" --notes-file notes.md

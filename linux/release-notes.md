@@ -1,4 +1,4 @@
-**Early test version.** It passes its own tests on an Ubuntu 24.04 test machine, but nobody has used it by hand on a real Linux computer yet.
+**Early test version.** It passes its own tests on Ubuntu 24.04, but people have used it very little so far.
 
 ## Fixed in 0.2.1
 

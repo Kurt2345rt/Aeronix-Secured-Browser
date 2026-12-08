@@ -95,7 +95,7 @@ This writes `dist\AeronixBrowser-test.apk`, signed with a throwaway key for your
 
 ## Linux (early test, open source)
 
-`linux/` holds the browser for Linux. It uses the same screens as the Windows browser, with ad and tracker blocking, warnings for dangerous and look-alike addresses, private windows and gaming mode. It has only been tested by machine, not by a person on a real Linux computer.
+`linux/` holds the browser for Linux. It uses the same screens as the Windows browser, with ad and tracker blocking, warnings for dangerous and look-alike addresses, private windows and gaming mode. It is new, and people have used it very little so far.
 
 To install it on Ubuntu 24.04 or newer, download the `.deb` file from the Linux release on the **Releases** page. What it does and does not have is in [linux/README.md](linux/README.md).
 
