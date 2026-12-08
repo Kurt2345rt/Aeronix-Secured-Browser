@@ -1,9 +1,17 @@
 name: Linux
 
-# Builds the Linux browser on a fresh Ubuntu machine and runs its self-test there.
+# Builds the Linux browser on a fresh Ubuntu machine, installs the package people download and runs
+# its self-test. A tag such as linux-v0.2.0 also publishes that package.
 on:
   push:
-    branches: [linux]
+    branches: [linux, main]
+    tags: ["linux-v*"]
+    paths:
+      - "linux/**"
+      - "crates/aeronix-browser/ui/**"
+      - "crates/aeronix-core/src/webcheck.rs"
+      - "assets/logo.png"
+      - ".github/workflows/linux.yml"
   workflow_dispatch:
 
 permissions:
@@ -30,8 +38,19 @@ jobs:
       - name: Unit tests
         run: cargo test --locked --manifest-path linux/Cargo.toml
 
+      - name: Make the package people download
+        run: sh linux/package.sh
+
+      - name: Install it on a clean Ubuntu with nothing extra
+        run: |
+          docker run --rm -v "$PWD/linux/target:/packages:ro" ubuntu:24.04 sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /packages/*.deb > /dev/null
+            if ldd /usr/bin/aeronix-browser | grep "not found"; then exit 1; fi
+            echo "installs cleanly"'
+
       - name: Install it the way a person would
-        run: sh linux/install.sh
+        run: sudo apt-get install -y ./linux/target/*.deb
 
       # A desktop has a service manager for your account; the CPU limit goes through it.
       - name: Start one, as a desktop would
@@ -73,3 +92,31 @@ jobs:
         with:
           name: pictures
           path: pictures
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: linux/target/*.deb
+
+  publish:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+
+      # Marked as a test version, so the Windows and Android release stays the "latest" one.
+      - name: Publish the package that was just tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" package/*.deb --verify-tag --prerelease \
+            --title "Aeronix Browser for Linux (V${GITHUB_REF_NAME#linux-v}, early test)" \
+            --notes-file linux/release-notes.md

@@ -1,8 +1,13 @@
 # Aeronix Browser for Linux (early test version)
 
-It uses the same screens as the Windows browser.
+It uses the same screens as the Windows browser. It is open source (see **Licence** below).
 
-## Install (Ubuntu 24.04 or similar)
+## Install (Ubuntu 24.04 or newer)
+
+1. Download the `.deb` file from the Linux release on this project's **Releases** page.
+2. In a terminal, from your Downloads folder: `sudo apt install ./aeronix-browser_0.2.0_amd64.deb`
+
+## Or build it yourself
 
 1. Install Rust from <https://rustup.rs>.
 2. Install the libraries:
@@ -36,7 +41,23 @@ It uses the same screens as the Windows browser.
 
 Compared with Windows: saved passwords, downloaded ad and phishing lists, the blocked-item counter,
 the full settings page, tab groups, dragging a tab out into its own window, widgets, the network
-limit, typing sounds, pop-out video, memory use per tab, and a ready-made package.
+limit, typing sounds, pop-out video and memory use per tab.
+
+## Licence
+
+Copyright (C) 2026 Kurt Eronn Martin.
+
+The Linux version is open source under the [GNU General Public License, version 3](LICENSE). That
+covers the files that build it:
+
+- everything in `linux/`
+- in `crates/aeronix-browser/ui/`: `chrome.html`, `newtab.html`, `gaming.html`, `overlay.html`,
+  `warning.html`, `arcade.html`, `common.css`, `widgets.js` and `widgets.css`
+- `crates/aeronix-core/src/webcheck.rs`
+- `assets/logo.png`
+
+Everything else in this project, including the Windows and Android versions, is **not** open source.
+The Rust libraries it uses keep their own licences.
 
 ## How tested it is
 
