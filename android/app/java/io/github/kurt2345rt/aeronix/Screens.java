@@ -175,7 +175,7 @@ final class Screens {
         data.addView(Look.row(app, R.drawable.ic_trash, "Clear browsing data", "History, cookies, site data and cache", null, app::clearData));
 
         LinearLayout about = group(app, screen, "About");
-        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 0.1.0 (test)", null, null));
+        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 1.4.0", null, null));
         about.addView(Look.row(app, R.drawable.ic_link, "Source code and updates", "github.com/Kurt2345rt", null, () -> {
             app.closeScreen();
             app.go("https://github.com/Kurt2345rt/Aeronix-Secured-Browser");

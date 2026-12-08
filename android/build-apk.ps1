@@ -2,7 +2,7 @@
 # build tools, NDK), a JDK and the Rust Android targets. No Gradle.
 #
 #   .\android\build-apk.ps1            signed with a throwaway test key
-#   .\android\build-apk.ps1 -Release   signed with your own key (asks for its password)
+#   .\android\build-apk.ps1 -Release   signed with your own key (makes it the first time, asks for its password)
 param([switch]$Release)
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +16,14 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$jdk\bin;" + $env:Path
 $env:JAVA_HOME = $jdk
 $key = "$env:USERPROFILE\AeronixKeys\aeronix-android.jks"
 if ($Release -and -not (Test-Path $key)) {
-    throw "No release key at $key. Make one once, and keep a copy somewhere safe:`n  keytool -genkeypair -keystore `"$key`" -alias aeronix -keyalg RSA -keysize 4096 -validity 10000"
+    Write-Host "`nMaking your Android signing key (once only)." -ForegroundColor Cyan
+    Write-Host "Choose a password of at least 6 characters. What you type stays hidden."
+    Write-Host "Write it down and keep a copy of $key somewhere safe:"
+    Write-Host "without both, you can never publish an update of the app.`n"
+    New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
+    keytool -genkeypair -keystore $key -alias aeronix -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Aeronix Browser"
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $key)) { throw "No key was made. Run this again." }
+    Write-Host "`nKey made. Building the app; it asks for the password once more to sign it.`n" -ForegroundColor Cyan
 }
 
 function Invoke-Tool {
@@ -58,7 +65,7 @@ Copy-Item "$here\..\assets\logo.png" "$build\assets\logo.png"
 Invoke-Tool 'Resources' { & "$tools\aapt2.exe" compile --dir $res -o "$build\res.zip" }
 Invoke-Tool 'Packaging' {
     & "$tools\aapt2.exe" link -o "$build\unsigned.apk" -I $jar --manifest "$here\app\AndroidManifest.xml" -A "$build\assets" `
-        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 1 --version-name 0.1.0 "$build\res.zip"
+        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 2 --version-name 1.4.0 "$build\res.zip"
 }
 $sources = @(Get-ChildItem "$here\app\java", "$build\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Invoke-Tool 'Java' { javac -nowarn --release 17 -classpath $jar -d "$build\classes" $sources }
