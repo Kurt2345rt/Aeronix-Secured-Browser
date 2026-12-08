@@ -8,9 +8,9 @@
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
 1. Download the `.deb` file below.
-2. Open a terminal in your Downloads folder and run:
+2. Open a terminal and run:
 
-       sudo apt install ./aeronix-browser_0.2.1_amd64.deb
+       sudo apt install ~/Downloads/aeronix-browser_0.2.1_amd64.deb
 
 3. Open **Aeronix Browser** from your apps.
 
