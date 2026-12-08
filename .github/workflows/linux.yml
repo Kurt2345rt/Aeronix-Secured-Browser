@@ -33,24 +33,35 @@ jobs:
       - name: Install it the way a person would
         run: sh linux/install.sh
 
+      # A desktop has a service manager for your account; the CPU limit goes through it.
+      - name: Start one, as a desktop would
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sleep 5
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+
       - name: Self-test in a real window
-        run: xvfb-run -a dbus-run-session -- aeronix-browser --self-test
+        run: xvfb-run -a aeronix-browser --self-test
 
       - name: Take pictures
         run: |
           mkdir pictures
           cat > pictures.sh <<'END'
           take() {
-            aeronix-browser $2 &
-            sleep 12
+            aeronix-browser &
+            sleep 14
             import -window root "pictures/$1.png"
             kill $!
             wait $! || true
           }
-          take home ""
-          take warning "https://paypa1.com/"
+          rm -rf ~/.local/share/aeronix-browser
+          take home
+          mkdir -p ~/.local/share/aeronix-browser
+          echo '{"gaming_mode": true, "gx_panel": "control"}' > ~/.local/share/aeronix-browser/settings.json
+          take gaming
           END
-          xvfb-run -a -s "-screen 0 1100x760x24" dbus-run-session -- bash pictures.sh
+          xvfb-run -a -s "-screen 0 1200x780x24" bash pictures.sh
 
       - uses: actions/upload-artifact@v7
         with:
