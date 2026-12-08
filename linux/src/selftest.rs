@@ -117,6 +117,58 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         }
         hidden.window.close();
 
+        // A site that has no secure version asks first.
+        tab.view.load_uri("http://no-such-site.invalid/");
+        let ok = wait(|| address(&tab).starts_with("aeronix://insecure")).await;
+        check(ok, "a site without https asks before opening", address(&tab));
+
+        // The side panel, the menus and the pages that match Windows.
+        window.set_drawer(Some("downloads"));
+        let ok = wait(|| window.drawer.is_visible() && window.drawer.allocated_width() >= 300).await;
+        let shows = wait_js(&window.drawer, "String(document.body.innerText.includes('Downloads'))").await;
+        pause(600).await;
+        let beside = window.stack.allocated_width() <= window.window.allocated_width() - 300;
+        check(ok && shows && beside, "the side panel opens beside the page", widths(&window));
+        window.set_drawer(None);
+        let ok = wait(|| !window.drawer.is_visible()).await;
+        check(ok, "and closes again", widths(&window));
+
+        window.app_menu("");
+        let ok = wait_js(&window.popup, "String(document.body.innerText.includes('New private window'))").await;
+        check(ok && window.popup.is_visible(), "the main menu opens", js(&window.popup, "document.body.innerText.slice(0, 80)").await);
+        window.close_popup();
+
+        window.suggest("youtu", 200.0, 40.0, 500.0);
+        let ok = wait_js(&window.popup, "String(document.body.innerText.includes('youtube.com'))").await;
+        check(ok, "typing in the address bar suggests sites", js(&window.popup, "document.body.innerText.slice(0, 80)").await);
+        window.close_popup();
+
+        window.open_settings("appearance");
+        if let Some(settings) = window.current() {
+            let ok = wait_js(&settings.view, "String(document.body.innerText.includes('On startup'))").await;
+            check(ok, "the settings page opens", js(&settings.view, "document.body.innerText.slice(0, 80)").await);
+            js(&settings.view, "ipc.postMessage(JSON.stringify({cmd: 'set', key: 'theme', value: 'light'})), ''").await;
+            let ok = wait(|| window.browser.store.borrow().s("theme") == "light").await;
+            let light = wait_js(&window.chrome, "String(getComputedStyle(document.documentElement).colorScheme.includes('light'))").await;
+            check(ok && light, "choosing a theme repaints the window", js(&window.chrome, "getComputedStyle(document.documentElement).colorScheme").await);
+            window.change_setting("theme", &json!("aeronix"));
+            window.close_tab(settings.id);
+        }
+        window.open_history();
+        if let Some(past) = window.current() {
+            let ok = wait_js(&past.view, "String(document.body.innerText.includes('example.com'))").await;
+            check(ok, "the history page lists visited sites", js(&past.view, "document.body.innerText.slice(0, 120)").await);
+            window.close_tab(past.id);
+        }
+
+        window.menu_action("grp-new", &tab.id.to_string());
+        let group = tab.group.get();
+        window.close_popup();
+        window.rename_group(group, "Zebra");
+        let ok = wait_js(&window.chrome, "String(document.body.innerText.includes('Zebra'))").await;
+        check(group != 0 && ok, "tabs can be put in a named group", js(&window.chrome, "document.body.innerText.slice(0, 80)").await);
+        window.menu_action("grp-ungroup", &group.to_string());
+
         // Gaming mode.
         window.toggle_gaming();
         let ok = wait(|| window.side.is_visible()).await;
@@ -157,7 +209,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         // An app in the sidebar.
         window.side_message("site-add", &json!({"text": "example.com"}));
         window.open_panel("site:https://example.com");
-        let ok = wait(|| window.gx.borrow().open && window.middle.children().len() > 2).await;
+        let ok = wait(|| window.gx.borrow().open && window.middle.children().len() > 3).await;
         check(ok, "a website can be added to the sidebar and opened", format!("{}", window.middle.children().len()));
 
         pause(2500).await;
@@ -171,12 +223,12 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         }
         let count = window.tabs.borrow().len();
         check(count == 3 || (opened == 0 && count > 3), "the tab limit stops extra tabs", count.to_string());
-        window.close_menu();
+        window.close_popup();
 
         window.toggle_gaming();
         let ok = wait(|| !window.side.is_visible()).await;
         let free = window.browser.cap.borrow().in_force();
-        check(ok && window.middle.children().len() == 2, "turning it off removes the sidebar and its apps", free.clone());
+        check(ok && window.middle.children().len() == 3, "turning it off removes the sidebar and its apps", free.clone());
         check(!available || free.is_empty() || free.starts_with("max"), "and lifts the CPU limit", free);
 
         println!("{} problem(s)", failed.get());

@@ -5,7 +5,7 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Install (Ubuntu 24.04 or newer)
 
 1. Download the `.deb` file from the Linux release on this project's **Releases** page.
-2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.2.1_amd64.deb`
+2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.3.0_amd64.deb`
 
 ## Or build it yourself
 
@@ -20,15 +20,16 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 
 ## What it does
 
-- Tab strip, toolbar, bookmarks bar and new tab page like Windows.
+- Tab strip, toolbar, bookmarks bar, menus and new tab page like Windows.
+- The side panel (Shields, downloads, bookmarks), the Settings page and the History page.
+- Tab groups, suggestions under the address bar, find on page, print and four themes.
 - Warns about fake and look-alike addresses.
-- Blocks the built-in list of ad and tracker networks.
-- Changes `http` addresses to `https`.
+- Blocks the built-in list of ad and tracker networks, and can be turned off for one site.
+- Changes `http` addresses to `https`, and asks first if a site has no secure version.
 - Removes tracking parts from links you click.
 - Blocks popups you did not click, and refuses camera, microphone and location requests.
 - Blocks other companies' cookies and runs web pages in a sandbox.
 - Private windows that keep nothing.
-- Bookmarks, history, downloads and a few settings.
 
 ## Gaming mode (Ctrl+Shift+G)
 
@@ -40,8 +41,8 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Not there yet
 
 Compared with Windows: saved passwords, downloaded ad and phishing lists, the blocked-item counter,
-the full settings page, tab groups, dragging a tab out into its own window, widgets, the network
-limit, typing sounds, pop-out video and memory use per tab.
+dragging a tab out into its own window, widgets, the network limit, typing sounds, pop-out video and
+memory use per tab.
 
 ## Licence
 
@@ -52,7 +53,8 @@ covers the files that build it:
 
 - everything in `linux/`
 - in `crates/aeronix-browser/ui/`: `chrome.html`, `newtab.html`, `gaming.html`, `overlay.html`,
-  `warning.html`, `arcade.html`, `common.css`, `widgets.js` and `widgets.css`
+  `drawer.html`, `settings.html`, `history.html`, `warning.html`, `insecure.html`, `arcade.html`,
+  `common.css`, `widgets.js` and `widgets.css`
 - `crates/aeronix-core/src/webcheck.rs`
 - `assets/logo.png`
 

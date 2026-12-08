@@ -90,12 +90,24 @@ pub fn address_for(typed: &str, search: &str) -> String {
         return clean(&format!("{scheme}://{text}"));
     }
     let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+    // Your own search address, with %s where the words go.
+    if search.starts_with("http") {
+        return if search.contains("%s") { search.replace("%s", &words) } else { format!("{search}{words}") };
+    }
     format!("{}{words}", engine(search).2)
 }
 
-/// The blocking rules in WebKit's own format: use HTTPS, and stop other companies' ads and trackers.
-pub fn filter_rules() -> String {
-    let rule = |filter: &str, extra: &str, action: &str| format!(r#"{{"trigger":{{"url-filter":"{filter}"{extra}}},"action":{{"type":"{action}"}}}}"#);
+/// A device on this PC or the home network: these rarely have HTTPS.
+pub fn is_local(host: &str) -> bool {
+    webcheck::is_local_host(host)
+}
+
+fn rule(filter: &str, extra: &str, action: &str) -> String {
+    format!(r#"{{"trigger":{{"url-filter":"{filter}"{extra}}},"action":{{"type":"{action}"}}}}"#)
+}
+
+/// WebKit's own rules for using HTTPS.
+pub fn https_rules() -> String {
     let mut rules = vec![rule("^http://", "", "make-https")];
     // Except on this PC and the home network. Written as JSON text, so "\\." is one escaped dot.
     for local in [
@@ -116,11 +128,27 @@ pub fn filter_rules() -> String {
     ] {
         rules.push(rule(local, "", "ignore-previous-rules"));
     }
-    let domains: BTreeSet<&str> = [webcheck::AD_NETWORKS, webcheck::TRACKERS, webcheck::TRACKER_ROOTS].concat().into_iter().collect();
-    for domain in domains {
-        let filter = format!(r"^[a-z]+://([^/:]*\\.)?{}[:/]", domain.replace('.', r"\\."));
-        rules.push(rule(&filter, r#","load-type":["third-party"]"#, "block"));
-    }
+    format!("[{}]", rules.join(","))
+}
+
+/// The domains that are blocked when another site loads something from them.
+fn ad_domains() -> BTreeSet<&'static str> {
+    [webcheck::AD_NETWORKS, webcheck::TRACKERS, webcheck::TRACKER_ROOTS].concat().into_iter().collect()
+}
+
+pub fn ad_rule_count() -> usize {
+    ad_domains().len()
+}
+
+/// WebKit's own rules for stopping other companies' ads and trackers.
+pub fn ad_rules() -> String {
+    let rules: Vec<String> = ad_domains()
+        .into_iter()
+        .map(|domain| {
+            let filter = format!(r"^[a-z]+://([^/:]*\\.)?{}[:/]", domain.replace('.', r"\\."));
+            rule(&filter, r#","load-type":["third-party"]"#, "block")
+        })
+        .collect();
     format!("[{}]", rules.join(","))
 }
 
@@ -154,9 +182,10 @@ mod tests {
 
     #[test]
     fn the_rules_name_the_ad_networks() {
-        let rules = filter_rules();
-        assert!(rules.starts_with('[') && rules.ends_with(']'));
-        assert!(rules.contains(r"doubleclick\\.net[:/]"));
-        assert!(rules.contains("make-https"));
+        let ads = ad_rules();
+        assert!(ads.starts_with('[') && ads.ends_with(']'));
+        assert!(ads.contains(r"doubleclick\\.net[:/]"));
+        assert!(https_rules().contains("make-https"));
+        assert_eq!(address_for("a b", "https://s.test/?q=%s"), "https://s.test/?q=a+b");
     }
 }
