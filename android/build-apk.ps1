@@ -14,6 +14,9 @@ $clang = "$sdk\ndk\30.0.16248370\toolchains\llvm\prebuilt\windows-x86_64\bin"
 $jdk = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { (Get-ChildItem "$env:ProgramFiles\Java" -Directory -Filter 'jdk*' | Sort-Object Name | Select-Object -Last 1).FullName }
 $env:Path = "$env:USERPROFILE\.cargo\bin;$jdk\bin;" + $env:Path
 $env:JAVA_HOME = $jdk
+if (-not ((Test-Path "$tools\aapt2.exe") -and (Test-Path $jar))) {
+    throw "The Android SDK (platform 37, build tools 37.0.0) was not found in $sdk. Set ANDROID_HOME to its folder."
+}
 $key = "$env:USERPROFILE\AeronixKeys\aeronix-android.jks"
 if ($Release -and -not (Test-Path $key)) {
     Write-Host "`nMaking your Android signing key (once only)." -ForegroundColor Cyan
