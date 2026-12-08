@@ -42,7 +42,9 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
 
       - name: Self-test in a real window
-        run: xvfb-run -a aeronix-browser --self-test
+        run: |
+          # A desktop tells the account's helper services which screen it is on; do the same.
+          xvfb-run -a sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY && aeronix-browser --self-test'
 
       - name: Take pictures
         run: |
@@ -55,6 +57,8 @@ jobs:
             kill $!
             wait $! || true
           }
+          systemctl --user import-environment DISPLAY XAUTHORITY
+          systemctl --user restart xdg-desktop-portal-gtk xdg-desktop-portal || true
           rm -rf ~/.local/share/aeronix-browser
           take home
           mkdir -p ~/.local/share/aeronix-browser

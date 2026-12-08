@@ -9,7 +9,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use javascriptcore::ValueExt;
 use serde_json::json;
-use webkit2gtk::{SettingsExt, WebView, WebViewExt};
+use webkit2gtk::{WebView, WebViewExt};
 
 use crate::window::{Tab, Window};
 use crate::gaming;
@@ -33,7 +33,6 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
             }
         };
         check(blocking_ready, "the blocking rules load", String::new());
-        loud(&window.chrome);
 
         let Some(tab) = window.new_tab(None) else {
             println!("FAIL no tab could open");
@@ -111,9 +110,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         check(ok && title(&tab) == "set:seen=1", "a site can keep a cookie", title(&tab));
         let hidden = Window::open(&window.browser, true);
         if let Some(third) = hidden.new_tab(None) {
-            spy(&third);
-            let first = wait(|| title(&third) == "New private tab").await;
-            println!("note: private new tab page loaded: {first} {}", describe(&third));
+            wait(|| title(&third) == "New private tab").await;
             third.view.load_html(read, site);
             let ok = wait(|| title(&third).starts_with("cookie:")).await;
             check(ok && title(&third) == "cookie:", "a private window does not see it", title(&third));
@@ -145,7 +142,6 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
 
         // A background tab sleeps and wakes.
         if let Some(other) = window.new_tab(Some("https://example.com/".into())) {
-            spy(&other);
             let ok = wait(|| other.title() == "Example Domain" && !other.view.is_loading()).await;
             window.select(home.id);
             let slept = gaming::sleep(&window, &other);
@@ -181,23 +177,6 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         println!("{} problem(s)", failed.get());
         std::process::exit(if failed.get() == 0 { 0 } else { 1 });
     });
-}
-
-/// Prints what a page's scripts complain about.
-fn loud(view: &WebView) {
-    if let Some(settings) = WebViewExt::settings(view) {
-        settings.set_enable_write_console_messages_to_stdout(true);
-    }
-}
-
-fn spy(tab: &Tab) {
-    loud(&tab.view);
-    tab.view.connect_load_changed(|view, event| println!("note: {event:?} {:?}", view.uri()));
-    tab.view.connect_load_failed(|_, event, address, error| {
-        println!("note: load failed {event:?} {address} {error}");
-        false
-    });
-    tab.view.connect_web_process_terminated(|_, why| println!("note: page process ended: {why:?}"));
 }
 
 fn describe(tab: &Tab) -> String {
