@@ -2,3 +2,7 @@
 /dist
 private.xml
 .claude/
+/android/build
+/android/native/target
+*.keystore
+*.jks

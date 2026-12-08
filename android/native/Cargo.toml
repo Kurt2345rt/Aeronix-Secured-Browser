@@ -1,0 +1,24 @@
+# The phone browser's safety rules. A workspace of its own, so the Windows build never touches it.
+[workspace]
+
+[package]
+name = "aeronix-android"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "aeronix"
+crate-type = ["cdylib", "rlib"]
+
+# The same libraries and versions the Windows browser uses.
+[dependencies]
+adblock = { version = "0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+jni = "0.21.1"
+url = "2.5.9"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"

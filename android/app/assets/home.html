@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  body { min-height: 100vh; padding: 5vh 18px 28px; color: #e9eef9; font: 15px/1.45 system-ui, sans-serif; text-align: center; background: radial-gradient(120vw 55vh at 15% -10%, #3d7bff4d, transparent 70%), radial-gradient(100vw 45vh at 95% 0%, #22c5eb2e, transparent 70%), #070a13; background-attachment: fixed; }
+  main { max-width: 480px; margin: 0 auto; animation: in .35s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+  .logo { width: 92px; height: 92px; filter: drop-shadow(0 10px 26px #3d7bff66); }
+  h1 { font-size: 27px; font-weight: 700; letter-spacing: 3px; margin-top: 8px; background: linear-gradient(90deg, #fff, #9fd9ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #hello { color: #8d9abb; font-size: 13px; margin-bottom: 22px; }
+  form { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 20px; border-radius: 27px; background: #121a32; border: 1px solid #27345a; box-shadow: 0 12px 32px #0007; }
+  form:focus-within { border-color: #3d7bff; box-shadow: 0 0 0 3px #3d7bff33; }
+  form svg { width: 20px; height: 20px; fill: none; stroke: #22c5eb; stroke-width: 2.2; stroke-linecap: round; flex: none; }
+  input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font-size: 16px; outline: none; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; padding: 15px 4px 13px; border-radius: 20px; background: linear-gradient(150deg, #152042, #0f1730); border: 1px solid #233056; }
+  .stats div + div { border-left: 1px solid #233056; }
+  .stats b { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stats span { color: #8d9abb; font-size: 11px; display: block; line-height: 1.3; padding: 0 6px; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; margin-top: 24px; }
+  a { color: #b4bfd8; text-decoration: none; font-size: 12px; min-width: 0; }
+  a:active .tile { transform: scale(.92); }
+  .tile { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: 0 auto 7px; border-radius: 18px; background: #18213a; border: 1px solid #27345a; font-size: 22px; font-weight: 700; color: #22c5eb; transition: transform .12s; }
+  .tile.has { background: #fff; border-color: #fff; }
+  .tile img { width: 32px; height: 32px; border-radius: 7px; }
+  a span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  footer { margin-top: 30px; color: #6b7797; font-size: 12px; }
+  #about { display: none; margin-top: 18px; padding: 16px 18px; text-align: left; border-radius: 20px; background: #1d1233; border: 1px solid #3d2a66; color: #c9bbea; font-size: 13px; }
+  #about b { color: #fff; display: block; margin-bottom: 4px; }
+  #about p + p { margin-top: 10px; }
+  body.private { background: radial-gradient(120vw 55vh at 15% -10%, #8b5cf655, transparent 70%), #0b0714; }
+  body.private form { background: #1d1233; border-color: #3d2a66; }
+  body.private .stats, body.private nav, body.private #hello { display: none; }
+  body.private #about { display: block; }
+  body.private h1 { margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="Aeronix">
+  <h1>AERONIX</h1>
+  <p id="hello">&nbsp;</p>
+  <form id="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input id="words" type="search" placeholder="Search" aria-label="Search" autocomplete="off">
+  </form>
+  <section id="about">
+    <p><b>Private tabs</b>Aeronix keeps no history, cookies, site data or passwords from these tabs. Closing them erases everything.</p>
+    <p><b>What they do not hide</b>Websites, your internet provider, school or work can still see what you visit. Files you download stay on your phone.</p>
+  </section>
+  <section class="stats">
+    <div><b id="blocked" style="color:#22c5eb">0</b><span>ads and trackers blocked</span></div>
+    <div><b id="dangerous" style="color:#f0475a">0</b><span>dangerous sites stopped</span></div>
+    <div><b id="upgraded" style="color:#19c98f">0</b><span>links made secure</span></div>
+  </section>
+  <nav id="sites"></nav>
+  <footer id="today"></footer>
+</main>
+<script>
+  let engine = 'https://www.google.com/search?q=';
+  const el = (id) => document.getElementById(id);
+  const now = new Date();
+  el('hello').textContent = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  el('today').textContent = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  el('search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = el('words').value.trim();
+    if (q) location.href = engine + encodeURIComponent(q);
+  });
+  const short = (n) => n < 10000 ? n.toLocaleString() : n < 1000000 ? (n / 1000).toFixed(1) + 'k' : (n / 1000000).toFixed(1) + 'M';
+  // The app calls this with your own numbers and sites.
+  window.setup = (data) => {
+    engine = data.engine;
+    document.body.classList.toggle('private', data.private);
+    document.querySelector('h1').textContent = data.private ? 'PRIVATE' : 'AERONIX';
+    el('words').placeholder = 'Search ' + data.engineName;
+    for (const key of ['blocked', 'dangerous', 'upgraded']) el(key).textContent = short(data[key]);
+    el('sites').replaceChildren(...data.sites.map((site) => {
+      const a = document.createElement('a');
+      a.href = site.url;
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      if (site.icon) {
+        const img = document.createElement('img');
+        img.src = site.icon;
+        img.alt = '';
+        tile.classList.add('has');
+        tile.append(img);
+      } else {
+        tile.textContent = site.name.slice(0, 1).toUpperCase();
+      }
+      const name = document.createElement('span');
+      name.textContent = site.name;
+      a.append(tile, name);
+      return a;
+    }));
+  };
+</script>
+</body>
+</html>

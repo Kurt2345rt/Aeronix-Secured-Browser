@@ -1,6 +1,6 @@
 # Aeronix Browser
 
-A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar.
+A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar. A test version for Android is in `android/` (see below).
 
 The interface, tabs, Shields, HTTPS upgrades and Site Watch checks are Aeronix's own code. Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps patched. Brave takes the same approach with Chromium: a new web engine written from scratch would be far less safe than one with Chromium's security team behind it.
 
@@ -73,6 +73,25 @@ The browser and its installer are written to `dist\`.
 - Profile and settings: `%LOCALAPPDATA%\AeronixAntivirus\Browser`. The uninstaller removes them unless you keep your data.
 - Needs the WebView2 Runtime, which Windows 11 and most Windows 10 PCs already have.
 
+## Android (test version)
+
+`android/` holds a browser for Android 10 and newer. Pages are drawn by Android's own WebView, and the dangerous-site checks and the ad-block engine are the same ones the Windows browser uses. There is no gaming mode.
+
+- **Shields:** EasyList, EasyPrivacy and the built-in list, a switch for each site, HTTPS upgrades, tracking codes removed from links, other sites' cookies blocked, and a warning page for dangerous and look-alike addresses.
+- **Private tabs:** run in a process of their own with separate cookies, site data and cache, which are erased when you close them.
+- **App lock:** optional, using the phone's own fingerprint, face or PIN.
+- **Saved passwords:** it asks before saving. They are encrypted with AES-256-GCM, with a key kept in the Android key store that needs your fingerprint or PIN. They are offered only on HTTPS sites, and filled only into the exact site they were saved on, after you tap.
+- Tabs shown as pictures, bookmarks, history, settings and find in page.
+
+It has only been tried on an emulator. Saving and filling passwords with a real unlock, downloads, file uploads, full-screen video and real phones have not been tested. No APK is published yet.
+
+To build it you need the Android SDK (platform 37, build tools 37.0.0, NDK 30.0.16248370), a JDK, and the Rust targets `aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux-android`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File android\build-apk.ps1
+```
+
+This writes `dist\AeronixBrowser-test.apk`, signed with a throwaway key for your own testing. `-Release` signs with your own key instead.
 ## Licence
 
 Copyright (C) 2026 Kurt Eronn Martin. All rights reserved.
