@@ -44,7 +44,7 @@ The browser and its installer are written to `dist\`.
 - **Windows Recall:** the browser asks Windows not to keep pictures of it. This needs the installer, and has not been tried on a PC with Recall.
 - **Translate** a page or highlighted text with Google Translate (the address or text is sent to Google; it asks first).
 - **Right-click tools:** QR code for a page, cast to a TV or speaker, hide an element, paste where a site blocks it, view source.
-- **Cast** to a Google Cast TV or speaker on your Wi-Fi: the tab, the whole screen, or only the sound. The sound is everything the computer is playing, and there is a delay of a few seconds.
+- **Cast** to a Google Cast TV or speaker on your Wi-Fi: the tab, the whole screen, or only the sound. It is sent live, so it follows what you do almost at once (a real TV needs to keep up; untick **Low delay** under Sources if it stutters, stays black or silent). While it plays there, this computer's speakers are muted. The sound is everything the computer is playing.
 - **Trust a site** (Shields panel): **Trust once** stops blocking there until you leave; **Always trust** remembers it until you stop. Dangerous-site warnings stay on.
 - **Drag a tab onto Add site** on the new tab page to save it. If you already have that site, it asks first.
 - **Add to my sites:** right-click a link or a highlighted address to save it to the new tab page. A redirect link is saved as the page it leads to.
