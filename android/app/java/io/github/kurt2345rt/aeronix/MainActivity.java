@@ -136,6 +136,11 @@ public class MainActivity extends Activity {
     /** The bottom of the screen: the address box, then the buttons. */
     private LinearLayout addressBar;
     private LinearLayout nav;
+    /** The address box can sit above the page instead of with the buttons. */
+    private LinearLayout topDock;
+    private boolean barTop;
+    /** Scrolling down a page also hides the address box. */
+    private boolean barHides;
     private LinearLayout findBar;
     /** The buttons are tucked away while a page is being scrolled down. */
     private boolean tucked;
@@ -164,6 +169,7 @@ public class MainActivity extends Activity {
     private Runnable lockChanged;
     private LockState lock;
     private Passwords passwords;
+    private Downloads downloads;
     LinearLayout fillBar;
     private final List<AlertDialog> questions = new ArrayList<>();
     private boolean awaitingResult;
@@ -185,6 +191,7 @@ public class MainActivity extends Activity {
         HOME = home.address();
         previews = new Previews(getCacheDir());
         passwords = new Passwords(this);
+        downloads = new Downloads(this, isPrivate());
         guard = new Guard(this);
         boolean again = restyling;
         restyling = false;
@@ -471,6 +478,15 @@ public class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);
         root.setDefaultFocusHighlightEnabled(false); // or a grey sheet covers the whole screen
 
+        // Only used when the address box is set to the top.
+        topDock = new LinearLayout(this);
+        topDock.setOrientation(LinearLayout.VERTICAL);
+        topDock.setBackground(box(chrome, dp(22)));
+        topDock.setVisibility(View.GONE);
+        LinearLayout.LayoutParams above = new LinearLayout.LayoutParams(WIDE, SNUG);
+        above.setMargins(dp(6), dp(4), dp(6), dp(4));
+        root.addView(topDock, above);
+
         FrameLayout stage = new FrameLayout(this);
         holder = new FrameLayout(this);
         holder.setBackgroundColor(BG);
@@ -588,17 +604,43 @@ public class MainActivity extends Activity {
         setContentView(frame);
         getWindow().setStatusBarColor(sky);
         getWindow().setNavigationBarColor(chrome);
+        placeBar();
     }
 
-    /** Which parts of the bottom bar show. */
+    /** Puts the address box where Settings says: above the page, or below it with the buttons. */
+    void placeBar() {
+        barTop = "top".equals(store.text("barPlace", "bottom"));
+        barHides = store.on("barHides");
+        ((ViewGroup) progress.getParent()).removeView(progress);
+        ((ViewGroup) addressBar.getParent()).removeView(addressBar);
+        LinearLayout.LayoutParams thin = new LinearLayout.LayoutParams(WIDE, dp(3));
+        thin.setMargins(dp(24), 0, dp(24), 0);
+        if (barTop) {
+            topDock.addView(addressBar);
+            topDock.addView(progress, thin);
+        } else {
+            dock.addView(progress, 0, thin);
+            dock.addView(addressBar, 1);
+        }
+        // Suggestions open next to the box.
+        hintList.setGravity(barTop ? Gravity.TOP : Gravity.BOTTOM);
+        tucked = false;
+        arrange();
+    }
+
+    /** Which parts of the bars show. */
     private void arrange() {
         boolean finding = findBar.getVisibility() == View.VISIBLE;
         boolean typing = address.hasFocus();
         // The home page has its own search box, so the address box waits until it is wanted.
         boolean home = current != null && current.isHome() && current.warnedUrl == null;
-        addressBar.setVisibility(finding || (home && !typing) ? View.GONE : View.VISIBLE);
+        boolean scrolledAway = tucked && !home && !typing;
+        boolean noBox = finding || (home && !typing) || (barHides && scrolledAway);
+        addressBar.setVisibility(noBox ? View.GONE : View.VISIBLE);
         nav.setVisibility(finding || typing || (tucked && !home) ? View.GONE : View.VISIBLE);
-        dock.setVisibility(immersive || popped ? View.GONE : View.VISIBLE);
+        boolean away = immersive || popped;
+        dock.setVisibility(away || (barHides && scrolledAway && !finding) ? View.GONE : View.VISIBLE);
+        topDock.setVisibility(away || !barTop || noBox ? View.GONE : View.VISIBLE);
     }
 
     /** Fills the list over the address box. */
@@ -606,7 +648,8 @@ public class MainActivity extends Activity {
         if (suggest == null) return;
         List<Suggest.Row> rows = suggest.rows(typed, Links.engine(store));
         hintList.removeAllViews();
-        for (int i = rows.size() - 1; i >= 0; i--) {
+        for (int n = 0; n < rows.size(); n++) {
+            int i = barTop ? n : rows.size() - 1 - n; // the best one nearest the box
             Suggest.Row row = rows.get(i);
             // What the keyboard's Go button opens is marked.
             boolean first = i == 0 && !typed.trim().isEmpty();
@@ -641,7 +684,7 @@ public class MainActivity extends Activity {
             hintList.addView(line, new LinearLayout.LayoutParams(WIDE, SNUG));
         }
         hints.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
-        hints.post(() -> hints.scrollTo(0, hintList.getHeight())); // not fullScroll(), which takes the cursor
+        hints.post(() -> hints.scrollTo(0, barTop ? 0 : hintList.getHeight())); // not fullScroll(), which takes the cursor
     }
 
     private void hideHints() {
@@ -690,6 +733,7 @@ public class MainActivity extends Activity {
 
     private void typeAddress() {
         addressBar.setVisibility(View.VISIBLE);
+        (barTop ? topDock : dock).setVisibility(View.VISIBLE);
         address.requestFocus();
         // After it has been laid out, or the keyboard may not come up.
         address.post(() -> getSystemService(InputMethodManager.class).showSoftInput(address, 0));
@@ -717,7 +761,7 @@ public class MainActivity extends Activity {
 
         address = new EditText(this);
         address.setSingleLine(true);
-        address.setTextSize(15);
+        address.setTextSize(14);
         address.setTextColor(TEXT);
         address.setHintTextColor(MUTED);
         address.setHint(isPrivate() ? "Private search or website" : "Search or type a website");
@@ -818,7 +862,7 @@ public class MainActivity extends Activity {
         findBox.setHint("Find on this page");
         findBox.setHintTextColor(MUTED);
         findBox.setTextColor(TEXT);
-        findBox.setTextSize(15);
+        findBox.setTextSize(14);
         findBox.setBackground(box(BG, dp(21)));
         findBox.setPadding(dp(16), 0, dp(16), 0);
         findBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -882,6 +926,9 @@ public class MainActivity extends Activity {
     /** Puts the Settings choices into effect. */
     void applySettings() {
         blockAds = store.on("ads");
+        barHides = store.on("barHides");
+        tucked = false;
+        arrange();
         for (Tab t : tabs) {
             if (t.web != null) apply(t.web, t.url);
         }
@@ -1800,8 +1847,8 @@ public class MainActivity extends Activity {
                         request.addRequestHeader("User-Agent", agent);
                         request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                         request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                        getSystemService(DownloadManager.class).enqueue(request);
-                        say("Downloading " + name);
+                        downloads.added(getSystemService(DownloadManager.class).enqueue(request), name, url);
+                        notice("Downloading " + name, "View", () -> showScreen(downloads.screen()));
                     } catch (Exception e) {
                         say("The download could not start.");
                     }
@@ -1815,13 +1862,13 @@ public class MainActivity extends Activity {
         hideKeyboard();
         boolean web = current.url != null && current.url.startsWith("http") && !current.isHome() && current.warnedUrl == null;
         boolean saved = web && store.isBookmarked(current.url);
-        Runnable downloads = () -> startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+        Runnable files = () -> showScreen(downloads.screen());
         Sheet menu = new Sheet(this).tile(R.drawable.ic_plus, "New tab", true, false, () -> open(HOME));
         if (isPrivate()) {
             menu.tile(R.drawable.ic_share, "Share", web, false, this::share)
                     .tile(R.drawable.ic_search, "Find in page", web, false, this::startFind)
                     .tile(R.drawable.ic_desktop, "Desktop site", web, current.desktop, this::desktopSite)
-                    .tile(R.drawable.ic_download, "Downloads", true, false, downloads)
+                    .tile(R.drawable.ic_download, "Downloads", true, false, files)
                     .tile(R.drawable.ic_back, "Normal tabs", true, false, this::toNormal)
                     .tile(R.drawable.ic_trash, "Erase all", true, false, this::endPrivate);
         } else {
@@ -1830,7 +1877,7 @@ public class MainActivity extends Activity {
                     .tile(R.drawable.ic_share, "Share", web, false, this::share)
                     .tile(R.drawable.ic_star, "Bookmarks", true, false, () -> showScreen(Screens.bookmarks(this)))
                     .tile(R.drawable.ic_history, "History", true, false, () -> showScreen(Screens.history(this)))
-                    .tile(R.drawable.ic_download, "Downloads", true, false, downloads)
+                    .tile(R.drawable.ic_download, "Downloads", true, false, files)
                     .tile(R.drawable.ic_key, "Passwords", true, false, passwords::open)
                     .tile(R.drawable.ic_search, "Find in page", web, false, this::startFind)
                     .tile(R.drawable.ic_desktop, "Desktop site", web, current.desktop, this::desktopSite)
@@ -2168,6 +2215,7 @@ public class MainActivity extends Activity {
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(panel.getWindowToken(), 0);
         frame.removeView(panel);
         panel = null;
+        screenGone = android.os.SystemClock.uptimeMillis();
         applySettings(); // the passwords screen hid itself from screenshots
         root.requestFocus();
         if (current != null && current.isHome()) fillHome(current);
@@ -2239,10 +2287,13 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ tab cards
 
+    private long screenGone; // when a full screen was last closed
+
     /** Takes the tab's picture, unless its page is still arriving and the old picture is better. */
     private void snapshot(Tab tab, Runnable after) {
         // Not while the lock or another screen covers the page: that would be its picture.
-        if (lockCover != null || panel != null) after.run();
+        // Just after one closes it is still on the glass, so wait for the redraw too.
+        if (lockCover != null || panel != null || android.os.SystemClock.uptimeMillis() - screenGone < 300) after.run();
         else if (tab.preview != null && tab.web != null && tab.web.getProgress() < 100) after.run();
         else previews.capture(getWindow(), holder, tab, after);
     }

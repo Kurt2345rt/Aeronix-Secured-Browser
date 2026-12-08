@@ -162,7 +162,7 @@ final class Passwords {
         who.setSingleLine(true);
         who.setTextColor(Look.TEXT);
         who.setHintTextColor(Look.MUTED);
-        who.setTextSize(15);
+        who.setTextSize(14);
         who.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         who.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         who.setBackground(Look.box(Look.BG, dp(app, 12)));

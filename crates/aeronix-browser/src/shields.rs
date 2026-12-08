@@ -63,11 +63,12 @@ pub struct Shared {
     pub site_off: RwLock<HashSet<String>>,
     pub total_blocked: AtomicU64,
     pub guard: crate::guard::Guard,
+    pub privacy: crate::privacy::Switches,
 }
 
 impl Shared {
     pub fn new(enabled: bool, off: &[String]) -> Arc<Shared> {
-        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), site_off: RwLock::new(off.iter().cloned().collect()), total_blocked: AtomicU64::new(0), guard: Default::default() })
+        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), site_off: RwLock::new(off.iter().cloned().collect()), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
     }
 
     /// Copies the Redirect Guard switch and site lists from the settings.
@@ -170,6 +171,9 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
                 }
                 if shared.dnt.load(Ordering::Relaxed) {
                     let _ = h.SetHeader(&HSTRING::from("DNT"), &HSTRING::from("1"));
+                }
+                if shared.privacy.language.load(Ordering::Relaxed) {
+                    let _ = h.SetHeader(&HSTRING::from("Accept-Language"), &HSTRING::from(crate::privacy::ACCEPT_LANGUAGE.as_str()));
                 }
             }
             // Pages and frames are judged where they navigate (here and in guard.rs).

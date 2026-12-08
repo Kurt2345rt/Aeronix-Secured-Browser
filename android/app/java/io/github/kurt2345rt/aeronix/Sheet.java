@@ -80,9 +80,9 @@ final class Sheet {
         tile.setPadding(0, dp(activity, 6), 0, dp(activity, 4));
         tile.setBackgroundResource(Look.ripple(activity, false));
         ImageView mark = Look.picture(activity, icon, lit ? Color.WHITE : Look.TEXT);
-        mark.setBackground(Look.box(lit ? Look.ACCENT : Look.RAISED, dp(activity, 20)));
-        tile.addView(mark, new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)));
-        TextView name = Look.oneLine(activity, label, 12, Look.MUTED);
+        mark.setBackground(Look.box(lit ? Look.ACCENT : Look.RAISED, dp(activity, 17)));
+        tile.addView(mark, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
+        TextView name = Look.oneLine(activity, label, 11, Look.MUTED);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(activity, 7), 0, 0);
         tile.addView(name, new LinearLayout.LayoutParams(WIDE, SNUG));

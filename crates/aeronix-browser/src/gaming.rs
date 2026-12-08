@@ -220,7 +220,7 @@ impl App {
         // meter in an open sidebar panel. Otherwise a playing video is left alone.
         let watch = net || (on && self.gx.side.open);
         for t in &self.tabs {
-            let front = t.id == self.active;
+            let front = self.page_visible(t.id);
             let core = t.view.webview();
             let slowed = net && !(auto && self.gx.tune.playing(t.id, now)); // a video keeps full speed
             t.net.set(&core, watch, limits::tab_speed(slowed, s.n("gx_net_down"), front), limits::tab_speed(slowed, s.n("gx_net_up"), front));
@@ -238,7 +238,7 @@ impl App {
     // ------------------------------------------------------------------ tabs asleep
 
     fn can_sleep(&self, t: &Tab) -> bool {
-        t.id != self.active && !t.asleep && !t.loading && !pages::is_internal(&t.url) && !playing_audio(t) && t.id != self.popped && !self.gx.downloads.busy(t.id)
+        !self.page_visible(t.id) && !t.asleep && !t.loading && !pages::is_internal(&t.url) && !playing_audio(t) && t.id != self.popped && !self.gx.downloads.busy(t.id)
     }
 
     /// Freezes a background tab and asks the engine to give back its memory. It carries on where
@@ -394,7 +394,7 @@ impl App {
         let now = Instant::now();
         let (mute_all, mute_back) = (self.gx.side.mute_all, self.settings.b("gx_mute"));
         // A page you cannot hear, other than the one in front, is not worth easing the limits for.
-        let tabs = self.tabs.iter().map(|t| (t, t.id == self.active || !(t.muted || mute_all || mute_back)));
+        let tabs = self.tabs.iter().map(|t| (t, self.page_visible(t.id) || !(t.muted || mute_all || mute_back)));
         let apps = self.gx.side.apps.iter().map(|(_, t)| (t, !(t.muted || mute_all)));
         let heard: Vec<(u32, bool)> = tabs.chain(apps).map(|(t, counts)| (t.id, counts && playing_audio(t))).collect();
         for &(page, audible) in &heard {
@@ -503,6 +503,30 @@ impl App {
         self.gx.received.set(self.gx.received.get() + arrived);
         for done in finished {
             self.download_finished(done);
+        }
+        self.measure_downloads();
+    }
+
+    /// Twice a second: how far each download is and how fast it goes.
+    fn measure_downloads(&mut self) {
+        let mut changed = false;
+        for (path, got, total, paused) in self.gx.downloads.progress() {
+            let Some(d) = self.downloads.iter_mut().find(|d| d.path == path && d.state == "downloading") else { continue };
+            let p = &mut d.progress;
+            let seconds = p.measured.map(|t| t.elapsed().as_secs_f64());
+            if seconds.is_some_and(|s| s < 0.5) && p.paused == paused {
+                continue;
+            }
+            if let Some(s) = seconds.filter(|s| *s > 0.0) {
+                let now = got.saturating_sub(p.got) as f64 / s;
+                // Smoothed, so the number does not jump about.
+                p.speed = if paused { 0.0 } else if p.speed > 0.0 { p.speed * 0.6 + now * 0.4 } else { now };
+            }
+            (p.got, p.total, p.paused, p.measured) = (got, total, paused, Some(Instant::now()));
+            changed = true;
+        }
+        if changed {
+            self.push_state();
         }
     }
 }

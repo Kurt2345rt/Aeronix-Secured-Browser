@@ -5,7 +5,7 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Install (Ubuntu 24.04 or newer)
 
 1. Download the `.deb` file from the Linux release on this project's **Releases** page.
-2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.3.0_amd64.deb`
+2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.4.0_amd64.deb`
 
 ## Or build it yourself
 
@@ -41,8 +41,9 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Not there yet
 
 Compared with Windows: saved passwords, downloaded ad and phishing lists, the blocked-item counter,
-dragging a tab out into its own window, widgets, the network limit, typing sounds, pop-out video and
-memory use per tab.
+dragging a tab out into its own window, widgets, the network limit, typing sounds, pop-out video,
+memory use per tab, vertical tabs, split view, focus mode, the reading list, the safety check,
+translating and extensions.
 
 ## Licence
 

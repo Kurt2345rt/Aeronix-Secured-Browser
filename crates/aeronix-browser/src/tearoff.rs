@@ -81,7 +81,7 @@ impl Torn {
 
 /// In the new window: the tab it was started for, if that is why it was started.
 pub fn receive() -> Option<Torn> {
-    if !std::env::args().any(|a| a == "--tear") {
+    if !crate::switch("--tear") {
         return None;
     }
     let mut line = String::new();
@@ -386,7 +386,7 @@ impl App {
 
     /// The tab stays in this window after all: it drops back into the strip.
     fn put_tab_back(&self, id: u32) {
-        let _ = self.chrome.evaluate_script(&format!("window.__tabBack && __tabBack({id})"));
+        self.strip_script(&format!("window.__tabBack && __tabBack({id})"));
     }
 
     /// Opens a tab that came from another window.

@@ -196,6 +196,8 @@ final class Screens {
         look.addView(Look.row(app, R.drawable.ic_star, "Accent colour", null, nameIn(Look.ACCENTS, app.store.text("accent", "#3d7bff")), () -> chooseLook(app, "accent", Look.ACCENTS, "#3d7bff")));
         look.addView(Look.row(app, R.drawable.ic_text, "Page text size", null, app.store.text("textZoom", "100") + "%", () -> chooseTextSize(app, again)));
         look.addView(setting(app, R.drawable.ic_eye_off, "darkSites", "Dark mode for websites", "Darkens pages that have no dark look of their own"));
+        look.addView(Look.row(app, R.drawable.ic_search, "Search bar position", null, "top".equals(app.store.text("barPlace", "bottom")) ? "Top" : "Bottom", () -> choosePlace(app, again)));
+        look.addView(setting(app, R.drawable.ic_eye_off, "barHides", "Auto-hide the search bar", "Scroll down a page to hide it, up to bring it back"));
 
         LinearLayout shields = group(app, screen, "Shields");
         shields.addView(setting(app, R.drawable.ic_shield, "ads", "Block ads and trackers", "EasyList, EasyPrivacy and Aeronix's own list"));
@@ -230,7 +232,7 @@ final class Screens {
         data.addView(Look.row(app, R.drawable.ic_trash, "Clear browsing data", "History, cookies, site data and cache", null, app::clearData));
 
         LinearLayout about = group(app, screen, "About");
-        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 1.5.0", null, null));
+        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 1.6.0", null, null));
         about.addView(Look.row(app, R.drawable.ic_link, "Source code and updates", "github.com/Kurt2345rt", null, () -> {
             app.closeScreen();
             app.go("https://github.com/Kurt2345rt/Aeronix-Secured-Browser");
@@ -253,6 +255,19 @@ final class Screens {
                 if (one[0].equals(now)) return;
                 app.store.setText(key, one[0]);
                 app.restyle();
+            });
+        }
+        sheet.show();
+    }
+
+    private static void choosePlace(MainActivity app, Runnable done) {
+        Sheet sheet = new Sheet(app);
+        String now = app.store.text("barPlace", "bottom");
+        for (String[] one : new String[][] {{"bottom", "Bottom, near your thumb"}, {"top", "Top of the screen"}}) {
+            sheet.row(R.drawable.ic_search, one[1], one[0].equals(now) ? "\u2713" : null, true, () -> {
+                app.store.setText("barPlace", one[0]);
+                app.placeBar();
+                done.run();
             });
         }
         sheet.show();

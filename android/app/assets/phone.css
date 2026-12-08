@@ -1,34 +1,47 @@
 /* What the PC's new tab page needs to fit a phone. Loaded after its own styles. */
 * { -webkit-tap-highlight-color: transparent; }
-#topbar { position: static !important; align-self: stretch !important; justify-content: flex-end; margin: 10px 12px 0 !important; background: transparent; border: 0; box-shadow: none; }
-#topbar .status { display: flex !important; margin-right: auto; border: 0; padding-left: 4px; }
+#topbar { position: static !important; align-self: stretch !important; justify-content: flex-end; margin: 6px 10px 0 !important; background: transparent; border: 0; box-shadow: none; }
+#topbar .status { display: flex !important; margin-right: auto; border: 0; padding-left: 4px; font-size: 11px; }
 #topbar a span { display: none !important; }
-#topbar a { height: 36px; width: 40px; justify-content: center; }
-#topbar a svg { width: 19px; height: 19px; }
+#topbar a { height: 32px; width: 36px; justify-content: center; }
+#topbar a svg { width: 17px; height: 17px; }
 #gm { display: none !important; }
-.wrap { width: 92vw !important; margin-top: 6px !important; }
-.clock { margin-bottom: 16px !important; }
-.time { font-size: 56px !important; }
-.brand { margin-bottom: 16px !important; }
-.brand img { width: 38px !important; height: 38px !important; }
-.brand h1 { font-size: 23px !important; }
+.wrap { width: 92vw !important; margin-top: 2px !important; }
+.clock { margin-bottom: 12px !important; }
+.time { font-size: 40px !important; gap: 6px !important; }
+.time small { font-size: 14px !important; }
+.greet { font-size: 12px !important; margin-top: 0 !important; }
+.brand { margin-bottom: 12px !important; gap: 10px !important; }
+.brand img { width: 32px !important; height: 32px !important; }
+.brand h1 { font-size: 19px !important; }
+form { height: 44px !important; padding-left: 15px !important; gap: 9px !important; }
+form svg { width: 16px; height: 16px; }
 form button { display: none; }
-#q { caret-color: transparent; }
-#tiles { width: 94vw !important; gap: 4px 0 !important; justify-content: flex-start !important; margin-top: 18px !important; }
-#tiles .tile { width: 25%; }
-#tiles .tile .ic { touch-action: none; }
+#q { caret-color: transparent; font-size: 13.5px !important; }
+.private-card { font-size: 12px !important; }
+/* The shortcuts, the shortcuts to your things and the numbers each sit in their own panel. */
+#tiles, #quick, .stats { box-sizing: border-box; width: 100% !important; border-radius: 20px; background: color-mix(in srgb, var(--panel) 78%, transparent); border: 1px solid var(--line-soft); }
+#tiles { margin-top: 12px !important; padding: 6px 4px; gap: 0 !important; justify-content: flex-start !important; }
+#tiles:empty { display: none; }
+#tiles .tile { width: 25%; padding: 8px 2px 6px; gap: 6px; }
+#tiles .tile .ic { width: 44px; height: 44px; border-radius: 14px; font-size: 17px; touch-action: none; }
+#tiles .tile .ic img { width: 26px; height: 26px; border-radius: 7px; }
+#tiles .tile .ic svg { width: 20px; height: 20px; }
+#tiles .tile span { font-size: 11px; }
 .tile .more { display: none !important; }
-.stats { gap: 8px !important; margin-top: 18px !important; }
-.stat { padding: 10px !important; display: block !important; }
-.stat b { font-size: 20px !important; }
-.stat span { font-size: 11px; line-height: 1.3; display: block; }
-#quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; margin-top: 12px; }
-#quick button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 2px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-soft); color: var(--sub); font-size: 11px; }
-#quick svg { width: 20px; height: 20px; color: var(--accent-2); }
+#quick { order: 1; display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; padding: 4px; }
+#quick button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 2px 7px; border-radius: 14px; color: var(--sub); font-size: 10.5px; }
+#quick button:active { background: var(--hover); }
+#quick svg { width: 18px; height: 18px; color: var(--accent-2); }
 body.private #quick { display: none; }
-#widgets { width: 92vw !important; margin: 16px 0 24px !important; }
-.wcard { width: 100% !important; flex: none !important; height: auto !important; min-height: 240px; }
-#w-news { height: 380px !important; }
+.stats { order: 2; margin-top: 10px !important; gap: 0 !important; padding: 8px 4px; }
+.stat { padding: 0 4px !important; display: block !important; text-align: center; background: none !important; border: 0 !important; border-radius: 0 !important; backdrop-filter: none !important; }
+.stat + .stat { border-left: 1px solid var(--line-soft) !important; }
+.stat b { font-size: 16px !important; }
+.stat span { font-size: 10px; line-height: 1.25; display: block; }
+#widgets { width: 92vw !important; margin: 10px 0 20px !important; gap: 10px !important; }
+.wcard { width: 100% !important; flex: none !important; height: auto !important; min-height: 190px; font-size: 12.5px; border-radius: 20px !important; }
+#w-news { height: 340px !important; }
 [data-w="locate"] { display: none !important; }
 #custom { left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px; width: auto !important; max-height: 78vh !important; }
 #custom .bggrid { grid-template-columns: repeat(3, 1fr) !important; }

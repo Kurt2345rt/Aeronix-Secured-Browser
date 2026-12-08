@@ -68,7 +68,7 @@ final class Screen extends LinearLayout {
         box.setHint(hint);
         box.setHintTextColor(Look.MUTED);
         box.setTextColor(Look.TEXT);
-        box.setTextSize(15);
+        box.setTextSize(14);
         box.setInputType(InputType.TYPE_CLASS_TEXT);
         box.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         GradientDrawable back = Look.box(Look.PANEL, dp(context, 22));

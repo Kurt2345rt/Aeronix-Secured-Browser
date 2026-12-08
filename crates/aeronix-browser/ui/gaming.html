@@ -11,6 +11,8 @@ button { cursor: pointer; }
 .ico .f { fill: currentColor; stroke: none; }
 
 /* ---------------------------------------------------------------- the icon strip */
+/* Auto-hidden: a glowing line marks where to point. */
+body.tucked #rail::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; background: linear-gradient(var(--accent), var(--accent-2)); opacity: .75; }
 #rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail); display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px; border-right: 1px solid var(--line-soft); }
 /* The arrow is fixed at the very top, and History, Downloads, Settings and + at the very bottom. The
    icons between them stay together as one block, which sits at the top, middle or bottom of the room
@@ -528,6 +530,7 @@ window.__gx = (d) => {
   const app = d.app ? d.panel : '';
   const page = app ? 'app' : d.panel || 'control';
   document.body.classList.toggle('open', d.open);
+  document.body.classList.toggle('tucked', !!d.tucked);
   document.body.classList.toggle('app', !!app);
   document.documentElement.style.setProperty('--pw', d.width + 'px');
   $('toggle').innerHTML = icon(d.open ? I.collapse : I.expand);
@@ -626,6 +629,10 @@ document.addEventListener('contextmenu', (e) => {
   post({ cmd: 'menu', app: APP[id] || id.startsWith('site:') ? id : '', x: Math.round(e.clientX), y: Math.round(e.clientY) });
 });
 document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); if (!e.repeat) post({ cmd: 'toggle' }); } });
+/* Auto-hide: the pointer reaching the thin edge brings the strip out; leaving puts it away. */
+let tuckTimer = 0;
+document.documentElement.addEventListener('mouseenter', () => { clearTimeout(tuckTimer); post({ cmd: 'peek', on: true }); });
+document.documentElement.addEventListener('mouseleave', () => { clearTimeout(tuckTimer); tuckTimer = setTimeout(() => post({ cmd: 'peek', on: false }), 450); });
 post({ cmd: 'ready' });
 </script>
 </body></html>

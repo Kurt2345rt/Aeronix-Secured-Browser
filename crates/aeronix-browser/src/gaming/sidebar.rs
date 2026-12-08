@@ -39,6 +39,8 @@ const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "setu
 const KEYS: &[&str] = &["gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume"];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
 const RAIL: f64 = 48.0;
+/// What stays visible of a hidden strip.
+const TUCK: f64 = 6.0;
 const HEADER: f64 = 44.0;
 const HANDLE: f64 = 5.0;
 /// Apps are drawn a little smaller, so their desktop layouts fit a narrow panel.
@@ -63,6 +65,8 @@ pub(super) struct Side {
     in_app: bool,
     pub mute_all: bool,
     was_on: bool,
+    /// Auto-hide: the pointer is on the strip, so it is out.
+    peek: bool,
     /// Switching tabs from the sidebar gives the tab the keyboard; that must not close the panel.
     hold: Option<Instant>,
 }
@@ -141,8 +145,16 @@ impl App {
         !self.fullscreen && (self.gx.side.to > 0.0 || self.gx.side.at > 0.001)
     }
 
+    /// Auto-hide is on and no panel is open: the strip waits at the edge and slides over the page.
+    fn tucked(&self) -> bool {
+        self.settings.b("gx_autohide") && !self.gx.side.open && (self.gx.side.at - 1.0).abs() < 0.001
+    }
+
     /// How wide the sidebar is right now.
     fn side_width(&self) -> f64 {
+        if self.tucked() && !self.gx.side.peek {
+            return TUCK;
+        }
         let at = self.gx.side.at;
         let width = RAIL * at.min(1.0) + self.panel_w() * (at - 1.0).max(0.0);
         // In a narrow window a docked panel steps aside while the right-hand panel is open.
@@ -155,6 +167,8 @@ impl App {
     pub(crate) fn left_w(&self) -> f64 {
         if !self.side_shown() {
             0.0
+        } else if self.tucked() {
+            TUCK
         } else if self.floating() {
             self.side_width().min(RAIL)
         } else {
@@ -201,7 +215,7 @@ impl App {
         let Some(v) = &self.gx.side.view else { return };
         let shown = self.side_shown();
         let (_, h) = self.size();
-        let (e, top) = (self.edge(), self.top_h());
+        let (e, top) = (self.edge(), self.page_top());
         let w = if shown { self.side_width() } else { 0.0 };
         if shown {
             // Narrower than the strip it slides in from the left; wider, the panel is uncovered.
@@ -235,10 +249,8 @@ impl App {
             self.gx.side.at = to;
             self.layout();
         } else if p > 0.0 {
-            let r = self.content_rect();
-            if let Some(t) = self.active_tab() {
-                let _ = t.view.set_bounds(r);
-            }
+            self.move_pages();
+            self.layout_column();
             self.layout_side();
         }
     }
@@ -632,6 +644,14 @@ impl App {
                 self.send_notes();
             }
             "press" => self.dismiss_menu(),
+            "peek" => {
+                let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                if self.gx.side.peek != on {
+                    self.gx.side.peek = on;
+                    self.layout_side();
+                    self.push_side();
+                }
+            }
             "menu" => {
                 let f = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
                 self.side_menu(&s("app"), f("x"), f("y"));
@@ -872,7 +892,7 @@ impl App {
         let sites: Vec<Value> = self.settings.side_sites.iter().map(|s| json!({"id": format!("{OWN}{}", s.url), "title": s.title, "url": s.url, "icon": crate::icons::address(&s.url)})).collect();
         let data = json!({
             "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(),
-            "open": side.open, "panel": side.panel, "app": app, "width": self.panel_w(),
+            "open": side.open, "tucked": self.tucked() && !side.peek, "panel": side.panel, "app": app, "width": self.panel_w(),
             "loaded": loaded, "muteAll": side.mute_all, "wallpaper": wallpaper::version(),
             "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),
             "cpu": self.gx.cpu, "memory": self.gx.memory, "totalMemory": crate::limits::total_memory(), "speed": self.gx.speed,

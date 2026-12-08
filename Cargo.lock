@@ -182,6 +182,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-core",
+ "windows-future",
  "winreg 0.52.0",
  "wry",
 ]

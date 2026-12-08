@@ -91,10 +91,15 @@ final class Look {
         return shape;
     }
 
+    /** Phone screens are small: the bigger a size asks to be, the more it is brought down. */
+    static float fit(int size) {
+        return size >= 20 ? size - 4 : size >= 15 ? size - 1.5f : size >= 13 ? size - 0.5f : size;
+    }
+
     static TextView words(Context context, String text, int size, int color) {
         TextView view = new TextView(context);
         view.setText(text);
-        view.setTextSize(size);
+        view.setTextSize(fit(size));
         view.setTextColor(color);
         return view;
     }
@@ -165,11 +170,11 @@ final class Look {
     private static LinearLayout line(Context context, int icon, int tint, String title, String detail) {
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
-        row.setMinimumHeight(dp(context, 58));
+        row.setPadding(dp(context, 13), dp(context, 9), dp(context, 13), dp(context, 9));
+        row.setMinimumHeight(dp(context, 52));
         ImageView mark = picture(context, icon, tint);
         mark.setBackground(box(RAISED, dp(context, 11)));
-        row.addView(mark, new LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)));
+        row.addView(mark, new LinearLayout.LayoutParams(dp(context, 34), dp(context, 34)));
         LinearLayout text = new LinearLayout(context);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(dp(context, 14), 0, dp(context, 10), 0);

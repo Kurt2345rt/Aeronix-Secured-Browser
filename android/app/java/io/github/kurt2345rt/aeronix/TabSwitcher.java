@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -13,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -88,18 +90,18 @@ final class TabSwitcher extends LinearLayout {
         FrameLayout bottom = new FrameLayout(context);
         bottom.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 14));
         GradientDrawable blue = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Look.ACCENT, Look.CYAN});
-        blue.setCornerRadius(dp(context, 26));
+        blue.setCornerRadius(dp(context, 23));
         TextView add = pill("+  New tab", Color.WHITE, blue, v -> actions.newTab());
-        add.setTextSize(16);
-        add.setPadding(dp(context, 34), 0, dp(context, 34), 0);
+        add.setTextSize(14);
+        add.setPadding(dp(context, 28), 0, dp(context, 28), 0);
         add.setElevation(dp(context, 6));
         add.setOnLongClickListener(v -> {
             actions.newTabChoice();
             return true;
         });
-        bottom.addView(add, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 52), Gravity.CENTER));
+        bottom.addView(add, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 46), Gravity.CENTER));
         bottom.addView(pill("Done", Look.ACCENT, null, v -> actions.done()),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 52), Gravity.END | Gravity.CENTER_VERTICAL));
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 46), Gravity.END | Gravity.CENTER_VERTICAL));
         addView(bottom);
     }
 
@@ -207,10 +209,16 @@ final class TabSwitcher extends LinearLayout {
         // Held sideways, a whole card still fits on the screen.
         int height = Math.min(Math.round(inner * 1.35f), Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f));
         FrameLayout page = new FrameLayout(context);
-        GradientDrawable floor = Look.box(Look.BG, 0);
-        float round = dp(context, 16);
-        floor.setCornerRadii(new float[] {0, 0, 0, 0, round, round, round, round});
-        page.setBackground(floor);
+        page.setBackgroundColor(Look.BG);
+        // Round at the bottom only. Android before 13 cannot cut a shape with mixed corners, and the
+        // picture then covered the blue edge, so this is a round box that starts above the page.
+        int round = dp(context, 16);
+        page.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, -round, view.getWidth(), view.getHeight(), round);
+            }
+        });
         page.setClipToOutline(true);
         if (tab.preview != null) {
             // Fill the width and keep the top of the page, where it is recognised.

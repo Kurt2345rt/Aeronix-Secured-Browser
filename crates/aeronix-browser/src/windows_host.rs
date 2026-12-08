@@ -77,7 +77,9 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
         ('J', false) => Some("downloads"),
         ('H', false) => Some("history"),
         ('F', false) => Some("find"),
+        ('F', true) => Some("focusmode"),
         ('G', true) => Some("gaming"),
+        ('A', true) => Some("tabsearch"),
         ('1'..='9', false) => Some(TABS[(key - '1' as u32) as usize]),
         _ => match (key, shift) {
             (TAB, false) => Some("nexttab"),
