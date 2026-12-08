@@ -61,7 +61,7 @@ h2:has(+.card [data-sw=gx_keys]),.card:has([data-sw=gx_keys]){display:none!impor
 const WORDS: &[(&str, &str, &str)] = &[
     ("drawer", "link-tracking pings are off and Microsoft SmartScreen checks downloads.", "and link tracking is removed."),
     ("drawer", "Every file you download is checked by Aeronix and Microsoft SmartScreen.", "Files are saved to your Downloads folder."),
-    ("drawer", "'Checked - ' + esc(d.host)", "'Saved from ' + esc(d.host)"),
+    ("drawer", "'Checked and ready'", "'Saved'"),
     ("drawer", "A blocked file is renamed so it cannot be run by accident.", "Be careful with programs from sites you do not know."),
     ("drawer", "Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps updated with the latest security fixes.", "Pages are drawn by WebKitGTK, which your Linux updates keep current."),
     ("drawer", "Cookies, cache, site storage and saved logins for all sites", "Cookies, cache and site storage for all sites"),
@@ -78,6 +78,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("settings", "Chromium and WebView2, the EasyList and EasyPrivacy block lists and the open source libraries", "WebKitGTK, GTK and the open source libraries"),
     ("settings", "&copy; 2026 Aeronix. All rights reserved.", "&copy; 2026 Kurt Eronn Martin. GNU GPL version 3."),
     ("settings", "['Developer tools', 'F12']", "['Mini games', 'Main menu']"),
+    ("settings", "['Focus mode', 'Ctrl+Shift+F'], ", ""),
     ("history", "Saved only on this PC. Private tabs are never recorded.", "Saved only on this computer. Private windows are never recorded."),
 ];
 
