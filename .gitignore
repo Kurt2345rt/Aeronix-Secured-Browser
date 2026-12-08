@@ -6,3 +6,4 @@ private.xml
 /android/native/target
 *.keystore
 *.jks
+/linux/target

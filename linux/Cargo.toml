@@ -1,0 +1,20 @@
+[package]
+name = "aeronix-linux"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "aeronix-browser"
+path = "src/main.rs"
+
+[dependencies]
+gtk = "0.19"
+webkit2gtk = { version = "3.1", features = ["v2_40"] }
+url = "2"
+
+[profile.release]
+lto = true
+strip = true
+
+[workspace]
