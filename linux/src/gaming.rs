@@ -11,6 +11,8 @@ use webkit2gtk::{
     SnapshotOptions, SnapshotRegion, WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
+use crate::menus::{item, item_x, sep};
+use crate::panels::Popup;
 use crate::window::{run_script, Tab, Window};
 use crate::{limits, rules, store::Site, Browser};
 
@@ -44,6 +46,8 @@ const PANEL: i32 = 292;
 const APP_ZOOM: f64 = 0.8;
 const SPLASH_ON: u64 = 1600;
 const SPLASH_OFF: u64 = 900;
+/// Memory Saver puts a tab to sleep after this long out of sight.
+const SAVER_AFTER: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Default)]
 pub struct State {
@@ -166,8 +170,15 @@ pub fn tick(browser: &Rc<Browser>) {
         browser.meter.borrow_mut().last = None;
     }
     let memory = browser.meter.borrow().memory;
+    let saver = browser.store.borrow().b("memory_saver");
 
     for window in &windows {
+        if saver {
+            let tabs: Vec<Rc<Tab>> = window.tabs.borrow().clone();
+            for tab in tabs.iter().filter(|t| t.seen.get().elapsed() > SAVER_AFTER && !t.pinned.get()) {
+                sleep(window, tab);
+            }
+        }
         // Over the memory limit: one more tab goes to sleep, longest unused first.
         let rested = window.gx.borrow().slept.is_none_or(|t| t.elapsed() > Duration::from_secs(2));
         if limiting && ram_on && memory > ram_limit * 1024 * 1024 && rested {
@@ -238,15 +249,15 @@ impl Window {
             gx.splash += 1;
             gx.splash
         };
-        self.splash.show();
         let data = json!({"on": turned_on, "chips": chips, "ms": ms, "id": number});
-        run_script(&self.splash, &format!("window.showSplash && showSplash({data})"));
+        let (wide, high) = (self.layers.allocated_width(), self.layers.allocated_height());
+        self.show_popup(Popup::Splash, 0, 0, wide, high, format!("showSplash({data})"));
         // Hides itself even if the page never answers.
         let weak = Rc::downgrade(self);
         glib::timeout_add_local_once(Duration::from_millis(ms + 150), move || {
             if let Some(window) = weak.upgrade() {
-                if window.gx.borrow().splash == number {
-                    window.splash.hide();
+                if window.gx.borrow().splash == number && window.popup_kind.get() == Popup::Splash {
+                    window.close_popup();
                 }
             }
         });
@@ -443,7 +454,11 @@ impl Window {
         let id = message.get("id").and_then(Value::as_u64).unwrap_or(0) as u32;
         match command {
             "ready" => self.push_side(),
-            "press" => self.close_menu(),
+            "press" => self.dismiss_menu(),
+            "menu" => {
+                let number = |key: &str| message.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+                self.side_menu(&text("app"), number("x"), number("y"));
+            }
             "panel" => self.open_panel(&text("name")),
             "toggle-panel" => self.toggle_side_panel(),
             "close-panel" => self.close_panel(),
@@ -503,44 +518,151 @@ impl Window {
             }
             "picture" => self.choose_picture("gx_background"),
             "snapshot" => self.screenshot(),
-            "arcade" | "history" | "downloads" | "settings" => self.panel_menu(command),
-            "site-add" | "site-add-page" => {
-                let address = if command == "site-add" {
-                    let typed = text("text");
-                    let address = rules::address_for(&typed, "google");
-                    if typed.contains(char::is_whitespace) || !typed.contains('.') { String::new() } else { address }
-                } else {
-                    self.current().map(|t| t.address()).unwrap_or_default()
-                };
-                let host = rules::host_of(&address);
-                let problem = if host.is_empty() {
-                    "Enter a web address, like youtube.com."
-                } else if self.browser.store.borrow().sites.len() >= 20 {
-                    "The sidebar is full. Remove a website first."
-                } else {
-                    let title = host.trim_start_matches("www.").to_string();
-                    let mut store = self.browser.store.borrow_mut();
-                    store.sites.retain(|s| s.url != address);
-                    store.sites.push(Site { title, url: address });
-                    store.save();
-                    ""
-                };
-                run_script(&self.side, &format!("window.__siteAdded && __siteAdded({})", json!(problem)));
-                self.push_side();
+            "arcade" | "history" | "downloads" | "settings" => self.menu_action(command, ""),
+            "site-add" => {
+                let typed = text("text");
+                let address = rules::address_for(&typed, "google");
+                let address = if typed.contains(char::is_whitespace) || !typed.contains('.') { String::new() } else { address };
+                self.add_site(address);
             }
-            "site-remove" => {
-                let url = text("url");
-                self.unload_app(&format!("{OWN}{url}"));
-                self.browser.store.borrow_mut().sites.retain(|s| s.url != url);
-                self.browser.store.borrow().save();
-                self.push_side();
-            }
+            "site-add-page" => self.add_site(self.current().map(|t| t.address()).unwrap_or_default()),
+            "site-remove" => self.remove_site(&text("url")),
             "width" => {
                 let wide = message.get("w").and_then(Value::as_i64).unwrap_or(400);
                 self.browser.store.borrow_mut().set("gx_panel_width", &json!(wide));
                 self.apply_gaming();
             }
             "width-done" => self.browser.store.borrow().save(),
+            _ => {}
+        }
+    }
+
+    fn add_site(&self, address: String) {
+        let host = rules::host_of(&address);
+        let problem = if host.is_empty() {
+            "Enter a web address, like youtube.com."
+        } else if self.browser.store.borrow().sites.len() >= 20 {
+            "The sidebar is full. Remove a website first."
+        } else {
+            let title = host.trim_start_matches("www.").to_string();
+            let mut store = self.browser.store.borrow_mut();
+            store.sites.retain(|s| s.url != address);
+            store.sites.push(Site { title, url: address });
+            store.save();
+            ""
+        };
+        run_script(&self.side, &format!("window.__siteAdded && __siteAdded({})", json!(problem)));
+        self.push_side();
+    }
+
+    fn remove_site(&self, url: &str) {
+        self.unload_app(&format!("{OWN}{url}"));
+        self.browser.store.borrow_mut().sites.retain(|s| s.url != url);
+        self.browser.store.borrow().save();
+        self.push_side();
+    }
+
+    /// Puts one of our apps on the sidebar, or takes it off.
+    pub fn toggle_side_app(&self, id: &str) {
+        if !on(self) || !APPS.iter().any(|a| a.0 == id) {
+            return;
+        }
+        let chosen = self.browser.store.borrow().s("gx_apps");
+        let listed = |name: &str| chosen.split(',').any(|x| x == name);
+        let list: Vec<&str> = APPS.iter().map(|a| a.0).filter(|a| listed(a) != (*a == id)).collect();
+        // An app taken off the strip stops too: nothing would be left to close it with.
+        if listed(id) {
+            self.unload_app(id);
+            if self.gx.borrow().panel == id {
+                self.close_panel();
+            }
+        }
+        self.change_setting("gx_apps", &json!(list.join(",")));
+    }
+
+    /// Right-click on the sidebar: on an app, what to do with it; anywhere else, which apps to show.
+    fn side_menu(&self, app: &str, x: f64, y: f64) {
+        if !on(self) {
+            return;
+        }
+        let (chosen, position, size) = {
+            let s = self.browser.store.borrow();
+            (s.s("gx_apps"), s.s("gx_apps_place"), s.s("gx_icon_size"))
+        };
+        let choices: Vec<Value> = APPS
+            .iter()
+            .map(|(id, name, _)| json!({"act": "gx-show", "arg": id, "label": name, "check": chosen.split(',').any(|x| x == *id)}))
+            .collect();
+        let mut items = match self.find_app(app) {
+            Some((name, _)) => {
+                let running = self.gx.borrow().app_named(app);
+                let mute = if running.as_ref().is_some_and(|t| t.muted.get()) { "Unmute" } else { "Mute" };
+                vec![
+                    json!({"head": name}),
+                    item("gx-totab", app, "Open in a tab", ""),
+                    item_x("gx-mute", app, mute, "", false, running.is_none()),
+                    item_x("gx-unload", app, "Close app", "", false, running.is_none()),
+                    item("gx-show", app, "Remove from sidebar", ""),
+                    sep(),
+                    json!({"label": "Choose apps", "sub": choices}),
+                ]
+            }
+            None => {
+                let web = self.current().is_some_and(|t| t.address().starts_with("http"));
+                let mut items = vec![item_x("gx-addpage", "", "Add this page to the sidebar", "", false, !web), sep(), json!({"head": "Show in sidebar"})];
+                items.extend(choices);
+                items.push(sep());
+                items
+            }
+        };
+        let radio = |act: &str, now: &str, choices: &[(&str, &str)]| -> Vec<Value> {
+            choices.iter().map(|(value, label)| json!({"act": act, "arg": value, "label": label, "check": now == *value})).collect()
+        };
+        items.push(json!({"label": "Icon position", "sub": radio("gx-place", &position, &[("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")])}));
+        items.push(json!({"label": "Icon size", "sub": radio("gx-size", &size, &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])}));
+        items.push(item("settings", "gaming", "Gaming settings", ""));
+        let top = if self.is_full() { 0 } else { self.chrome.allocated_height() };
+        self.show_menu(items, x, f64::from(top) + y);
+    }
+
+    pub fn side_menu_action(self: &Rc<Self>, act: &str, arg: &str) {
+        if !on(self) {
+            return;
+        }
+        match act {
+            "gx-place" => self.change_setting("gx_apps_place", &json!(arg)),
+            "gx-size" => self.change_setting("gx_icon_size", &json!(arg)),
+            "gx-nocap" => self.change_setting("gx_tab_cap", &json!(false)),
+            "gx-addpage" => self.add_site(self.current().map(|t| t.address()).unwrap_or_default()),
+            "gx-limits" => {
+                if !(self.gx.borrow().open && self.gx.borrow().panel == "control") {
+                    self.open_panel("control");
+                }
+            }
+            "gx-show" => match arg.strip_prefix(OWN) {
+                Some(url) => self.remove_site(url),
+                None => self.toggle_side_app(arg),
+            },
+            "gx-mute" => {
+                let app = self.gx.borrow().app_named(arg);
+                if let Some(app) = app {
+                    app.muted.set(!app.muted.get());
+                    self.apply_gaming();
+                }
+            }
+            "gx-unload" => {
+                self.unload_app(arg);
+                if self.gx.borrow().panel == arg {
+                    self.close_panel();
+                }
+            }
+            "gx-totab" => {
+                if let Some((_, home)) = self.find_app(arg) {
+                    let running = self.gx.borrow().app_named(arg).map(|t| t.address()).filter(|a| a.starts_with("http"));
+                    self.close_panel();
+                    self.new_tab(Some(running.unwrap_or(home)));
+                }
+            }
             _ => {}
         }
     }
@@ -574,7 +696,7 @@ impl Window {
     }
 
     /// Saves a picture of the page in your Pictures folder.
-    fn screenshot(self: &Rc<Self>) {
+    pub fn screenshot(self: &Rc<Self>) {
         let Some(tab) = self.current() else { return };
         let folder = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir);
         let when = glib::DateTime::now_local().and_then(|d| d.format("%Y%m%d-%H%M%S")).map(String::from).unwrap_or_default();
@@ -584,8 +706,8 @@ impl Window {
             let saved = result.ok().is_some_and(|surface| std::fs::File::create(&path).is_ok_and(|mut file| surface.write_to_png(&mut file).is_ok()));
             if let Some(window) = weak.upgrade() {
                 if saved {
-                    window.browser.downloads.borrow_mut().insert(0, crate::Download { path: path.clone(), state: "done" });
-                    window.panel_menu("downloads");
+                    window.browser.downloads.borrow_mut().insert(0, crate::Download { path: path.clone(), state: "done", host: "this page".into() });
+                    window.show_drawer("downloads");
                 }
             }
         });

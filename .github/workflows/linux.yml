@@ -67,19 +67,27 @@ jobs:
         run: |
           mkdir pictures
           cat > pictures.sh <<'END'
+          # A picture's name, then real clicks and key presses to make before taking it.
           take() {
+            name=$1
+            shift
             aeronix-browser &
-            sleep 14
-            # A real click, where there is one to make.
-            if [ -n "$2" ]; then xdotool mousemove $2 click 1; sleep 3; fi
-            import -window root "pictures/$1.png"
+            sleep 12
+            for action in "$@"; do xdotool $action; sleep 2; done
+            sleep 1
+            import -window root "pictures/$name.png"
             kill $!
             wait $! || true
           }
           systemctl --user import-environment DISPLAY XAUTHORITY
           systemctl --user restart xdg-desktop-portal-gtk xdg-desktop-portal || true
           rm -rf ~/.local/share/aeronix-browser
-          take menu "1170 65"
+          page="mousemove 600 500 click 1"
+          take newtab
+          take menu "mousemove 1170 65 click 1"
+          take panel "$page" "key ctrl+j"
+          take settings "$page" "key ctrl+comma"
+          take typing "$page" "key ctrl+l" "type --delay 150 you"
           mkdir -p ~/.local/share/aeronix-browser
           echo '{"gaming_mode": true, "gx_panel": "control"}' > ~/.local/share/aeronix-browser/settings.json
           take gaming

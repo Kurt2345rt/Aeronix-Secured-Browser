@@ -27,9 +27,9 @@ impl Drop for Filter {
 
 type Done = Box<dyn FnOnce(Result<Filter, String>)>;
 
-/// Compiles `rules` into `folder`, then calls `done`.
-pub fn compile(folder: &Path, rules: String, done: impl FnOnce(Result<Filter, String>) + 'static) {
-    let Ok(folder) = CString::new(folder.to_string_lossy().as_bytes()) else {
+/// Compiles `rules` into `folder` under `name`, then calls `done`.
+pub fn compile(folder: &Path, name: &str, rules: String, done: impl FnOnce(Result<Filter, String>) + 'static) {
+    let (Ok(folder), Ok(name)) = (CString::new(folder.to_string_lossy().as_bytes()), CString::new(name)) else {
         return done(Err("the data folder has an unusable name".into()));
     };
     let job: Box<Done> = Box::new(Box::new(done));
@@ -40,7 +40,7 @@ pub fn compile(folder: &Path, rules: String, done: impl FnOnce(Result<Filter, St
         let store = ffi::webkit_user_content_filter_store_new(folder.as_ptr());
         ffi::webkit_user_content_filter_store_save(
             store,
-            c"aeronix".as_ptr(),
+            name.as_ptr(),
             rules.to_glib_none().0,
             std::ptr::null_mut(),
             Some(saved),

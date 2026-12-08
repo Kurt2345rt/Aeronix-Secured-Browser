@@ -1,14 +1,21 @@
 //! Aeronix Browser for Linux: WebKitGTK, with the Windows browser's screens, safety rules and
 //! gaming mode.
 
+// The list of settings is one long `json!`.
+#![recursion_limit = "256"]
+
 mod blocking;
 mod gaming;
+mod groups;
 mod limits;
 mod menus;
 mod pages;
+mod panels;
 mod rules;
 mod selftest;
 mod store;
+mod suggest;
+mod theme;
 mod window;
 
 use std::cell::{Cell, RefCell};
@@ -17,10 +24,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib};
 use webkit2gtk::{
-    CookieAcceptPolicy, CookieManagerExt, CookiePersistentStorage, DownloadExt, SecurityManagerExt, TLSErrorsPolicy, WebContext,
-    WebContextExt, WebsiteDataManager, WebsiteDataManagerExt,
+    CookieAcceptPolicy, CookieManagerExt, CookiePersistentStorage, DownloadExt, SecurityManagerExt, TLSErrorsPolicy, URIRequestExt,
+    WebContext, WebContextExt, WebsiteDataManager, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
 use window::Window;
@@ -29,12 +36,15 @@ pub struct Download {
     pub path: PathBuf,
     /// "downloading", "done" or "failed", as the screens expect.
     pub state: &'static str,
+    /// The site it came from.
+    pub host: String,
 }
 
 /// What all windows share.
 pub struct Browser {
     pub store: RefCell<store::Store>,
-    filter: Option<blocking::Filter>,
+    https: Option<blocking::Filter>,
+    ads: Option<blocking::Filter>,
     /// The normal tabs' cookies and files.
     pub normal: WebContext,
     /// Aeronix's own bars: kept apart from the websites, and nothing of theirs is saved.
@@ -61,9 +71,33 @@ impl Browser {
         })
     }
 
-    pub fn protect(&self, manager: &webkit2gtk::UserContentManager) {
-        if let Some(filter) = &self.filter {
-            filter.apply(manager);
+    /// Turns on the rules that move http to https, and the ones that block ads and trackers.
+    pub fn protect(&self, manager: &webkit2gtk::UserContentManager, https: bool, ads: bool) {
+        for (wanted, filter) in [(https, &self.https), (ads, &self.ads)] {
+            if let Some(filter) = filter.as_ref().filter(|_| wanted) {
+                filter.apply(manager);
+            }
+        }
+    }
+
+    /// The last window closed.
+    fn quit(&self) {
+        if !self.store.borrow().b("clear_on_exit") {
+            return gtk::main_quit();
+        }
+        {
+            let mut store = self.store.borrow_mut();
+            store.history.clear();
+            store.session.clear();
+            store.save();
+        }
+        match self.normal.website_data_manager() {
+            Some(data) => {
+                data.clear(WebsiteDataTypes::ALL, glib::TimeSpan(0), None::<&gio::Cancellable>, |_| gtk::main_quit());
+                // Never stay running with no window, whatever happens.
+                glib::timeout_add_seconds_local_once(5, gtk::main_quit);
+            }
+            None => gtk::main_quit(),
         }
     }
 
@@ -89,11 +123,17 @@ impl Browser {
             let browser = browser.clone();
             download.connect_decide_destination(move |download, suggested| {
                 let Some(browser) = browser.upgrade() else { return false };
-                let folder = glib::user_special_dir(glib::UserDirectory::Downloads).unwrap_or_else(glib::home_dir);
+                let chosen = PathBuf::from(browser.store.borrow().s("download_dir"));
+                let folder = if chosen.is_dir() {
+                    chosen
+                } else {
+                    glib::user_special_dir(glib::UserDirectory::Downloads).unwrap_or_else(glib::home_dir)
+                };
                 let path = free_name(&folder, suggested);
                 let Ok(address) = glib::filename_to_uri(&path, None) else { return false };
                 download.set_destination(&address);
-                browser.downloads.borrow_mut().insert(0, Download { path: path.clone(), state: "downloading" });
+                let host = rules::host_of(&download.request().and_then(|r| r.uri()).map(String::from).unwrap_or_default());
+                browser.downloads.borrow_mut().insert(0, Download { path: path.clone(), state: "downloading", host });
                 for (failed, state) in [(false, "done"), (true, "failed")] {
                     let (weak, path) = (Rc::downgrade(&browser), path.clone());
                     let mark = move || {
@@ -141,13 +181,13 @@ fn private_folder(path: &Path) {
     }
 }
 
-/// The Aeronix colours for the window's edge and menus, whatever the desktop's theme is.
+/// The Aeronix colour for the window's edge, and dark system boxes, whatever the desktop's theme is.
 fn dress() {
     if let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
     }
     let style = gtk::CssProvider::new();
-    if let Err(why) = style.load_from_data(menus::STYLE.as_bytes()) {
+    if let Err(why) = style.load_from_data(b"window { background-color: #070a13; }") {
         eprintln!("The colours could not load: {why}");
     }
     if let Some(screen) = gdk::Screen::default() {
@@ -178,9 +218,12 @@ fn main() {
     private_folder(&cache);
 
     // The first page waits for the blocking rules, so nothing loads unprotected.
-    blocking::compile(&cache.join("rules"), rules::filter_rules(), move |compiled| {
-        let blocking_ready = compiled.is_ok();
-        let filter = compiled.map_err(|why| eprintln!("Ad blocking could not start: {why}")).ok();
+    let compiled_into = cache.join("rules");
+    blocking::compile(&compiled_into.clone(), "https", rules::https_rules(), move |https| {
+    blocking::compile(&compiled_into, "ads", rules::ad_rules(), move |ads| {
+        let blocking_ready = https.is_ok() && ads.is_ok();
+        let https = https.map_err(|why| eprintln!("The HTTPS rule could not start: {why}")).ok();
+        let ads = ads.map_err(|why| eprintln!("Ad blocking could not start: {why}")).ok();
 
         let files = WebsiteDataManager::builder()
             .base_data_directory(data.to_string_lossy().as_ref())
@@ -195,7 +238,8 @@ fn main() {
 
         let browser = Rc::new(Browser {
             store: RefCell::new(store::Store::load(&data)),
-            filter,
+            https,
+            ads,
             normal: normal.clone(),
             ui: WebContext::new_ephemeral(),
             windows: RefCell::new(Vec::new()),
@@ -218,9 +262,29 @@ fn main() {
         if testing {
             selftest::run(window, blocking_ready);
         } else {
-            let address = argument.as_deref().map(|a| rules::address_for(a, &browser.store.borrow().s("search")));
-            window.new_tab(address);
+            start(&window, argument.as_deref());
         }
     });
+    });
     gtk::main();
+}
+
+/// What the first window opens: the address given, or what "On startup" says.
+fn start(window: &Rc<Window>, address: Option<&str>) {
+    let (search, startup, home, session) = {
+        let store = window.browser.store.borrow();
+        (store.search(), store.s("startup"), store.s("home_page"), store.session.clone())
+    };
+    let mut open: Vec<String> = match startup.as_str() {
+        "continue" => session,
+        "page" if !home.is_empty() => vec![home],
+        _ => Vec::new(),
+    };
+    open.extend(address.map(|a| rules::address_for(a, &search)));
+    if open.is_empty() {
+        window.new_tab(None);
+    }
+    for address in open {
+        window.new_tab(Some(address));
+    }
 }

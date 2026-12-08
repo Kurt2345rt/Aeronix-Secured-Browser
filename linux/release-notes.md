@@ -1,16 +1,17 @@
 **Early test version.** It passes its own tests on Ubuntu 24.04, but people have used it very little so far.
 
-## Fixed in 0.2.1
+## New in 0.3.0: much closer to the Windows browser
 
-- In gaming mode the sidebar covered the whole window, so the page looked empty.
-- Sidebar apps such as Messenger stretched over the whole window.
+- The same menus, side panel, Settings page and History page
+- Tab groups, address bar suggestions, find on page, print and themes
+- Right-click menus on tabs, bookmarks and the gaming sidebar
 
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
 1. Download the `.deb` file below.
 2. Open a terminal and run:
 
-       sudo apt install ~/Downloads/aeronix-browser_0.2.1_amd64.deb
+       sudo apt install ~/Downloads/aeronix-browser_0.3.0_amd64.deb
 
 3. Open **Aeronix Browser** from your apps.
 
@@ -25,7 +26,7 @@ To remove it: `sudo apt remove aeronix-browser`
 
 ## Not there yet
 
-Saved passwords, tab groups, the full settings page and more. See `linux/README.md`.
+Saved passwords, widgets, the network limit and a few more. See `linux/README.md`.
 
 ## Open source
 
