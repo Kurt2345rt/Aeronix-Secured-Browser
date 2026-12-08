@@ -29,7 +29,8 @@ import java.util.Set;
 final class Icons {
     private static final int SIZE = 96;
     private final File dir;
-    private final Map<String, Bitmap> memory = new HashMap<>();
+    // Also read by the new tab page's thread.
+    private final Map<String, Bitmap> memory = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<String> asked = new HashSet<>();
     private final Handler screen = new Handler(Looper.getMainLooper());
 

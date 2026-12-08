@@ -64,11 +64,21 @@ Copy-Item "$here\..\assets\logo.png" "$res\drawable-nodpi\logo.png"
 
 Copy-Item -Recurse "$here\app\assets" "$build\assets"
 Copy-Item "$here\..\assets\logo.png" "$build\assets\logo.png"
+# The new tab page is the Windows browser's own. Keep these out of sub folders: aapt2 on Windows
+# stores a sub folder with a backslash, and the app then cannot open the file.
+foreach ($f in 'newtab.html', 'widgets.js', 'widgets.css', 'common.css') { Copy-Item "$here\..\crates\aeronix-browser\ui\$f" "$build\assets\" }
+# So are the protections that run inside pages: copied out of its source, so there is one version.
+foreach ($s in @{ File = 'shields.rs'; Name = 'CONTENT_JS'; Out = 'shields.js' }, @{ File = 'guard.rs'; Name = 'PAGE_JS'; Out = 'guard.js' }) {
+    $code = [IO.File]::ReadAllText("$here\..\crates\aeronix-browser\src\$($s.File)")
+    $found = [regex]::Match($code, "const $($s.Name): &str = r#`"(.*?)`"#;", 'Singleline')
+    if (-not $found.Success) { throw "$($s.Name) was not found in $($s.File)" }
+    [IO.File]::WriteAllText("$build\assets\$($s.Out)", $found.Groups[1].Value)
+}
 
 Invoke-Tool 'Resources' { & "$tools\aapt2.exe" compile --dir $res -o "$build\res.zip" }
 Invoke-Tool 'Packaging' {
     & "$tools\aapt2.exe" link -o "$build\unsigned.apk" -I $jar --manifest "$here\app\AndroidManifest.xml" -A "$build\assets" `
-        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 2 --version-name 1.4.0 "$build\res.zip"
+        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 3 --version-name 1.5.0 "$build\res.zip"
 }
 $sources = @(Get-ChildItem "$here\app\java", "$build\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Invoke-Tool 'Java' { javac -nowarn --release 17 -classpath $jar -d "$build\classes" $sources }

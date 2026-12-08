@@ -81,9 +81,11 @@ The browser and its installer are written to `dist\`.
 - **Private tabs:** run in a process of their own with separate cookies, site data and cache, which are erased when you close them.
 - **App lock:** optional, using the phone's own fingerprint, face or PIN.
 - **Saved passwords:** it asks before saving. They are encrypted with AES-256-GCM, with a key kept in the Android key store that needs your fingerprint or PIN. They are offered only on HTTPS sites, and filled only into the exact site they were saved on, after you tap.
+- **Private tabs in one hold:** hold the new tab button. Private tabs have a striped tab square.
+- **New in 1.5.0:** the same new tab page as Windows, address suggestions, Redirect Guard, fingerprinting protection, Global Privacy Control, a warning for downloads that pretend to be documents, pinned tabs and tab groups, recently closed tabs, a memory saver, themes, bookmark import, and page tools (zoom, print, screenshot, full screen, pop-out video, safety check).
 - Tabs shown as pictures, bookmarks, history, settings and find in page.
 
-It has only been tried on an emulator. Saving and filling passwords with a real unlock, downloads, file uploads, full-screen video and real phones have not been tested. The app file (`AeronixBrowser.apk`) is on the **Releases** page. Open it on your phone and allow the install.
+It has only been tried on an emulator. Saving and filling passwords with a real unlock, downloads, file uploads, full-screen video, the weather and news boxes, a custom search engine, dark mode for sites, click-trap removal, YouTube ad skipping and real phones have not been tested. The app file (`AeronixBrowser.apk`) is on the **Releases** page. Open it on your phone and allow the install.
 
 To build it you need the Android SDK (platform 37, build tools 37.0.0, NDK 30.0.16248370), a JDK, and the Rust targets `aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux-android`:
 

@@ -37,6 +37,11 @@ final class TabSwitcher extends LinearLayout {
 
         void newTab();
 
+        void newTabChoice();
+
+        /** The card was held. */
+        void menu(Tab tab);
+
         void done();
     }
 
@@ -88,6 +93,10 @@ final class TabSwitcher extends LinearLayout {
         add.setTextSize(16);
         add.setPadding(dp(context, 34), 0, dp(context, 34), 0);
         add.setElevation(dp(context, 6));
+        add.setOnLongClickListener(v -> {
+            actions.newTabChoice();
+            return true;
+        });
         bottom.addView(add, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 52), Gravity.CENTER));
         bottom.addView(pill("Done", Look.ACCENT, null, v -> actions.done()),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 52), Gravity.END | Gravity.CENTER_VERTICAL));
@@ -187,8 +196,10 @@ final class TabSwitcher extends LinearLayout {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(dp(context, 7), 0, 0, 0);
         head.addView(name, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        View cross = Look.icon(context, R.drawable.ic_close_small, "Close " + nameOf(tab));
-        cross.setOnClickListener(v -> dismiss(card, tab, 1));
+        // A pinned tab has a pin where the others have a cross.
+        android.widget.ImageButton cross = Look.icon(context, tab.pinned ? R.drawable.ic_pin : R.drawable.ic_close_small, (tab.pinned ? "Pinned " : "Close ") + nameOf(tab));
+        if (!tab.pinned) cross.setOnClickListener(v -> dismiss(card, tab, 1));
+        else cross.setOnClickListener(v -> actions.menu(tab));
         head.addView(cross, new LayoutParams(dp(context, 36), dp(context, 36)));
         card.addView(head);
 
@@ -217,6 +228,16 @@ final class TabSwitcher extends LinearLayout {
             blank.setGravity(Gravity.CENTER);
             page.addView(blank, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        if (!tab.group.isEmpty()) {
+            // Each group has its own colour.
+            int[] colours = {0xff3d7bff, 0xff8b5cf6, 0xff12a594, 0xfff76b15, 0xffe93d82, 0xffe5484d};
+            TextView chip = Look.oneLine(context, tab.group, 11, Color.WHITE);
+            chip.setBackground(Look.box(colours[Math.floorMod(tab.group.hashCode(), colours.length)], dp(context, 10)));
+            chip.setPadding(dp(context, 9), dp(context, 3), dp(context, 9), dp(context, 3));
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+            corner.setMargins(dp(context, 7), 0, dp(context, 7), dp(context, 7));
+            page.addView(chip, corner);
+        }
         card.addView(page, new LayoutParams(inner, height));
 
         swipeable(card, tab);
@@ -233,6 +254,13 @@ final class TabSwitcher extends LinearLayout {
         int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         float[] start = new float[2];
         boolean[] sliding = new boolean[1];
+        boolean[] held = new boolean[1];
+        Runnable hold = () -> {
+            held[0] = true;
+            card.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            card.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
+            actions.menu(tab);
+        };
         card.setOnTouchListener((view, event) -> {
             float dx = event.getRawX() - start[0];
             float dy = event.getRawY() - start[1];
@@ -241,9 +269,13 @@ final class TabSwitcher extends LinearLayout {
                     start[0] = event.getRawX();
                     start[1] = event.getRawY();
                     sliding[0] = false;
+                    held[0] = false;
+                    view.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                     view.animate().scaleX(0.97f).scaleY(0.97f).setStartDelay(0).setDuration(90).start();
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) view.removeCallbacks(hold);
+                    if (held[0]) return true;
                     if (!sliding[0] && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
                         sliding[0] = true;
                         view.getParent().requestDisallowInterceptTouchEvent(true);
@@ -255,6 +287,8 @@ final class TabSwitcher extends LinearLayout {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    view.removeCallbacks(hold);
+                    if (held[0]) return true;
                     view.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(90).start();
                     boolean up = event.getActionMasked() == MotionEvent.ACTION_UP;
                     if (sliding[0] && up && Math.abs(dx) > view.getWidth() * 0.4f) {

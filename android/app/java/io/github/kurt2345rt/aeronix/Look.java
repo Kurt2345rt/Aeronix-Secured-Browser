@@ -23,17 +23,59 @@ import android.widget.TextView;
 
 /** Colours and the pieces every screen is made of. */
 final class Look {
-    static final int BG = Color.rgb(7, 10, 19);
-    static final int PANEL = Color.rgb(16, 22, 42);
-    static final int RAISED = Color.rgb(24, 33, 58);
-    static final int LINE = Color.rgb(34, 45, 74);
-    static final int TEXT = Color.rgb(233, 238, 249);
-    static final int MUTED = Color.rgb(125, 137, 168);
-    static final int ACCENT = Color.rgb(61, 123, 255);
-    static final int CYAN = Color.rgb(34, 197, 235);
+    // The colours of the chosen theme. The same values as the Windows browser's themes.
+    static int BG = Color.rgb(7, 10, 19);
+    static int PANEL = Color.rgb(16, 22, 42);
+    static int RAISED = Color.rgb(24, 33, 58);
+    static int LINE = Color.rgb(34, 45, 74);
+    static int TEXT = Color.rgb(233, 238, 249);
+    static int MUTED = Color.rgb(125, 137, 168);
+    static int ACCENT = Color.rgb(61, 123, 255);
+    static int CYAN = Color.rgb(34, 197, 235);
     static final int GREEN = Color.rgb(25, 201, 143);
     static final int AMBER = Color.rgb(245, 165, 36);
     static final int RED = Color.rgb(240, 71, 90);
+
+    /** Theme keys and names; the light theme of the PC is not offered, as the phone's icons are white. */
+    static final String[][] THEMES = {{"dark", "Aeronix dark"}, {"midnight", "Midnight"}, {"graphite", "Graphite"}};
+    static final String[][] ACCENTS = {{"#3d7bff", "Blue"}, {"#8b5cf6", "Purple"}, {"#e5484d", "Red"}, {"#f76b15", "Orange"}, {"#12a594", "Teal"}, {"#e93d82", "Pink"}};
+    private static String css = "";
+
+    static void theme(String name, String accent) {
+        // bg, side, panel, raised, hover, line, line-soft, text, sub, muted, field, deep
+        String[] p = "midnight".equals(name)
+                ? new String[] {"#000000", "#050506", "#0d0d10", "#17171c", "#212128", "#2a2a32", "#1b1b21", "#f2f2f6", "#b9b9c4", "#80808c", "#000000", "#08080a"}
+                : "graphite".equals(name)
+                ? new String[] {"#16171a", "#1b1c20", "#232529", "#2c2f34", "#373b42", "#3b3f47", "#2f3239", "#eceef2", "#b9bdc7", "#868b97", "#17181b", "#1c1d21"}
+                : new String[] {"#070a13", "#0a0e1a", "#10162a", "#18213a", "#1f2a48", "#222d4a", "#1a2340", "#e9eef9", "#b4bfd8", "#7d89a8", "#070a13", "#0b1020"};
+        BG = Color.parseColor(p[0]);
+        PANEL = Color.parseColor(p[2]);
+        RAISED = Color.parseColor(p[3]);
+        LINE = Color.parseColor(p[5]);
+        TEXT = Color.parseColor(p[7]);
+        MUTED = Color.parseColor(p[9]);
+        ACCENT = Color.parseColor(accent);
+        boolean usual = accent.equals("#3d7bff");
+        CYAN = usual ? Color.rgb(34, 197, 235) : lighter(ACCENT);
+        String second = String.format("#%06x", CYAN & 0xffffff);
+        String[] names = {"bg", "side", "panel", "raised", "hover", "line", "line-soft", "text", "sub", "muted", "field", "deep"};
+        StringBuilder out = new StringBuilder(":root{");
+        for (int i = 0; i < names.length; i++) out.append("--").append(names[i]).append(':').append(p[i]).append(';');
+        css = out.append("--accent:").append(accent).append(";--accent-2:").append(second).append(";--on-accent:#ffffff;--grad:linear-gradient(135deg,")
+                .append(accent).append(',').append(second).append(");--accent-soft:").append(accent).append("26;--dur:.18s;--tab-w:200px;color-scheme:dark;}").toString();
+    }
+
+    private static int lighter(int c) {
+        return Color.rgb(mix(Color.red(c)), mix(Color.green(c)), mix(Color.blue(c)));
+    }
+
+    private static int mix(int part) {
+        return Math.round(part + (255 - part) * 0.38f);
+    }
+
+    static String css() {
+        return css;
+    }
 
     static final int WIDE = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int SNUG = ViewGroup.LayoutParams.WRAP_CONTENT;

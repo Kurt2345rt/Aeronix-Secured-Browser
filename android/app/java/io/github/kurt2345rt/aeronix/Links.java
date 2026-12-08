@@ -30,6 +30,14 @@ final class Links {
         return ENGINES[0];
     }
 
+    /** The engine chosen in Settings, which may be one you typed in yourself. */
+    static String[] engine(Store store) {
+        String key = store.text("engine", "google");
+        String own = store.text("customEngine", "");
+        if (key.equals("custom") && !own.isEmpty()) return new String[] {"custom", "my search engine", own};
+        return engine(key);
+    }
+
     static String clean(String url) {
         int query = url.indexOf('?');
         int mark = url.indexOf('#');
@@ -49,6 +57,19 @@ final class Links {
         return removed ? url.substring(0, query) + kept + url.substring(end) : url;
     }
 
+    /** For a link about to be shared: also tags that are harmless to keep while browsing. */
+    static String forCopy(String url) {
+        String out = clean(url);
+        String host = hostOf(out);
+        boolean youtube = host.equals("youtu.be") || host.equals("youtube.com") || host.endsWith(".youtube.com");
+        String names = "gclsrc|mc_cid|mkt_tok|_ga|_gl|ref_src|ref_url" + (youtube ? "|si" : "");
+        int hash = out.indexOf('#');
+        String end = hash < 0 ? "" : out.substring(hash);
+        String head = hash < 0 ? out : out.substring(0, hash);
+        head = head.replaceAll("(?i)(?<=[?&])(" + names + ")=[^&]*(&|$)", "").replaceAll("[?&]$", "");
+        return head + end;
+    }
+
     static String hostOf(String url) {
         String host = url == null ? null : Uri.parse(url).getHost();
         return host == null ? "" : host.toLowerCase(Locale.ROOT);
@@ -60,11 +81,11 @@ final class Links {
     }
 
     /** What was typed: an address, or words to search for. */
-    static String addressFor(String typed, String engine) {
+    static String addressFor(String typed, String[] engine) {
         String text = typed.trim();
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.startsWith("http://") || lower.startsWith("https://")) return text;
         if (!text.contains(" ") && text.matches("(?i)(localhost|[^/?#]+\\.[a-z0-9-]{2,})(:\\d+)?([/?#].*)?")) return "https://" + text;
-        return engine(engine)[2] + Uri.encode(text);
+        return engine[2].contains("%s") ? engine[2].replace("%s", Uri.encode(text)) : engine[2] + Uri.encode(text);
     }
 }

@@ -16,6 +16,39 @@ use jni::JNIEnv;
 #[path = "../../../crates/aeronix-core/src/webcheck.rs"]
 mod webcheck;
 
+/// Weather, news and holidays for the new tab page.
+#[allow(dead_code)]
+#[path = "../../../crates/aeronix-browser/src/widgets.rs"]
+mod widgets;
+
+/// The one thing widgets.rs wants from the browser around it.
+mod store {
+    pub fn is_web_url(url: &str) -> bool {
+        url.starts_with("https://") || url.starts_with("http://")
+    }
+}
+
+/// Downloads are made by Android, with the phone's own list of trusted certificates.
+mod java {
+    use jni::objects::{GlobalRef, JClass, JString, JValue};
+    use jni::JavaVM;
+    use std::sync::OnceLock;
+
+    pub static HOME: OnceLock<(JavaVM, GlobalRef)> = OnceLock::new();
+
+    pub fn get(url: &str) -> Option<String> {
+        let (vm, class) = HOME.get()?;
+        let mut env = vm.attach_current_thread().ok()?;
+        let url = env.new_string(url).ok()?;
+        let class = <&JClass>::from(class.as_obj());
+        let body = env.call_static_method(class, "get", "(Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&url)]).ok()?.l().ok()?;
+        if body.is_null() {
+            return None;
+        }
+        env.get_string(&JString::from(body)).ok().map(Into::into)
+    }
+}
+
 static ADS: RwLock<Option<Engine>> = RwLock::new(None);
 static PHISHING: RwLock<Option<HashSet<String>>> = RwLock::new(None);
 
@@ -112,6 +145,17 @@ pub extern "system" fn Java_io_github_kurt2345rt_aeronix_Rules_warning(mut env: 
 pub extern "system" fn Java_io_github_kurt2345rt_aeronix_Rules_isLocal(mut env: JNIEnv, _: JClass, host: JString) -> jboolean {
     let host = text(&mut env, &host);
     webcheck::is_local_host(&host).into()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_kurt2345rt_aeronix_Rules_ask(mut env: JNIEnv, class: JClass, kind: JString, a: JString, b: JString) -> jstring {
+    if java::HOME.get().is_none() {
+        if let (Ok(vm), Ok(class)) = (env.get_java_vm(), env.new_global_ref(&class)) {
+            let _ = java::HOME.set((vm, class));
+        }
+    }
+    let (kind, a, b) = (text(&mut env, &kind), text(&mut env, &a), text(&mut env, &b));
+    env.new_string(widgets::ask(&kind, &a, &b).to_string()).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 #[cfg(test)]

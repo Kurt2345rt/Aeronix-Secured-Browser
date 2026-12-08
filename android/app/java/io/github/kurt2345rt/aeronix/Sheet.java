@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -19,6 +20,7 @@ import static io.github.kurt2345rt.aeronix.Look.dp;
 
 /** A panel that slides up from the bottom: the menu, Shields and the choosers. */
 final class Sheet {
+    private static final int PER_LINE = 4;
     private static Dialog open;
 
     private final Activity activity;
@@ -34,9 +36,9 @@ final class Sheet {
 
         body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable back = Look.box(Look.PANEL, 0);
-        float round = dp(activity, 26);
-        back.setCornerRadii(new float[] {round, round, round, round, 0, 0, 0, 0});
+        // A card that floats just above the bottom of the screen.
+        GradientDrawable back = Look.box(Look.PANEL, dp(activity, 28));
+        back.setStroke(dp(activity, 1), Look.LINE);
         body.setBackground(back);
         body.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 14));
 
@@ -49,6 +51,7 @@ final class Sheet {
 
         ScrollView scroll = new ScrollView(activity); // for small or sideways screens
         scroll.addView(body);
+        scroll.setPadding(dp(activity, 8), 0, dp(activity, 8), dp(activity, 8));
         dialog.setContentView(scroll);
     }
 
@@ -63,29 +66,31 @@ final class Sheet {
         return this;
     }
 
-    /** One of the big buttons in a row at the top. */
-    Sheet tile(int icon, String label, boolean enabled, Runnable action) {
-        if (tiles == null) {
+    /** A round button with its name under it, four to a line. `lit` shows that it is on. */
+    Sheet tile(int icon, String label, boolean enabled, boolean lit, Runnable action) {
+        if (tiles == null || tiles.getChildCount() == PER_LINE) {
             tiles = new LinearLayout(activity);
-            tiles.setPadding(0, 0, 0, dp(activity, 10));
-            body.addView(tiles);
+            tiles.setWeightSum(PER_LINE);
+            tiles.setPadding(0, 0, 0, dp(activity, 8));
+            body.addView(tiles, new LinearLayout.LayoutParams(WIDE, SNUG));
         }
         LinearLayout tile = new LinearLayout(activity);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(Look.box(Look.RAISED, dp(activity, 16)));
-        tile.setPadding(0, dp(activity, 13), 0, dp(activity, 11));
-        tile.addView(Look.picture(activity, icon, Look.CYAN), new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24)));
-        TextView name = Look.words(activity, label, 12, Look.TEXT);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(0, dp(activity, 6), 0, dp(activity, 4));
+        tile.setBackgroundResource(Look.ripple(activity, false));
+        ImageView mark = Look.picture(activity, icon, lit ? Color.WHITE : Look.TEXT);
+        mark.setBackground(Look.box(lit ? Look.ACCENT : Look.RAISED, dp(activity, 20)));
+        tile.addView(mark, new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)));
+        TextView name = Look.oneLine(activity, label, 12, Look.MUTED);
         name.setGravity(Gravity.CENTER);
-        name.setPadding(0, dp(activity, 6), 0, 0);
-        tile.addView(name);
+        name.setPadding(0, dp(activity, 7), 0, 0);
+        tile.addView(name, new LinearLayout.LayoutParams(WIDE, SNUG));
+        tile.setContentDescription(label);
         tile.setEnabled(enabled);
         tile.setAlpha(enabled ? 1f : 0.35f);
         tile.setOnClickListener(v -> then(action));
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, SNUG, 1);
-        place.setMargins(dp(activity, 4), 0, dp(activity, 4), 0);
-        tiles.addView(tile, place);
+        tiles.addView(tile, new LinearLayout.LayoutParams(0, SNUG, 1));
         return this;
     }
 

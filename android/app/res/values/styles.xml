@@ -4,7 +4,7 @@
     <style name="Aeronix" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#FF3D7BFF</item>
         <item name="android:windowBackground">@color/panel</item>
-        <item name="android:statusBarColor">@color/panel</item>
+        <item name="android:statusBarColor">#FF070A13</item>
         <item name="android:navigationBarColor">@color/panel</item>
         <item name="android:alertDialogTheme">@style/AeronixDialog</item>
     </style>

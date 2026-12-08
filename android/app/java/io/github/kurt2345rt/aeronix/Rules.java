@@ -25,6 +25,29 @@ final class Rules {
 
     static native boolean isLocal(String host);
 
+    /** Weather, places, news or holidays for the new tab page, as JSON. Not for the screen's thread. */
+    static native String ask(String kind, String a, String b);
+
+    /** The download the native code asks for: https only, no cookies, nothing about you. */
+    @SuppressWarnings("unused") // called from the native library
+    static String get(String address) {
+        HttpURLConnection connection = null;
+        try {
+            if (!address.startsWith("https://")) return null;
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(12000);
+            connection.setRequestProperty("User-Agent", "AeronixBrowser");
+            if (connection.getResponseCode() != 200) return null;
+            byte[] bytes = readAll(connection.getInputStream());
+            return bytes == null || bytes.length > 3 << 20 ? null : new String(bytes, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     private static final long A_DAY = 24L * 60 * 60 * 1000;
     private static final int LARGEST = 60 * 1024 * 1024;
 

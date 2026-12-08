@@ -1,0 +1,36 @@
+/* What the PC's new tab page needs to fit a phone. Loaded after its own styles. */
+* { -webkit-tap-highlight-color: transparent; }
+#topbar { position: static !important; align-self: stretch !important; justify-content: flex-end; margin: 10px 12px 0 !important; background: transparent; border: 0; box-shadow: none; }
+#topbar .status { display: flex !important; margin-right: auto; border: 0; padding-left: 4px; }
+#topbar a span { display: none !important; }
+#topbar a { height: 36px; width: 40px; justify-content: center; }
+#topbar a svg { width: 19px; height: 19px; }
+#gm { display: none !important; }
+.wrap { width: 92vw !important; margin-top: 6px !important; }
+.clock { margin-bottom: 16px !important; }
+.time { font-size: 56px !important; }
+.brand { margin-bottom: 16px !important; }
+.brand img { width: 38px !important; height: 38px !important; }
+.brand h1 { font-size: 23px !important; }
+form button { display: none; }
+#q { caret-color: transparent; }
+#tiles { width: 94vw !important; gap: 4px 0 !important; justify-content: flex-start !important; margin-top: 18px !important; }
+#tiles .tile { width: 25%; }
+#tiles .tile .ic { touch-action: none; }
+.tile .more { display: none !important; }
+.stats { gap: 8px !important; margin-top: 18px !important; }
+.stat { padding: 10px !important; display: block !important; }
+.stat b { font-size: 20px !important; }
+.stat span { font-size: 11px; line-height: 1.3; display: block; }
+#quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; margin-top: 12px; }
+#quick button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 2px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-soft); color: var(--sub); font-size: 11px; }
+#quick svg { width: 20px; height: 20px; color: var(--accent-2); }
+body.private #quick { display: none; }
+#widgets { width: 92vw !important; margin: 16px 0 24px !important; }
+.wcard { width: 100% !important; flex: none !important; height: auto !important; min-height: 240px; }
+#w-news { height: 380px !important; }
+[data-w="locate"] { display: none !important; }
+#custom { left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px; width: auto !important; max-height: 78vh !important; }
+#custom .bggrid { grid-template-columns: repeat(3, 1fr) !important; }
+#edit { top: 14% !important; }
+#ctx button { height: 42px; }

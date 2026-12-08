@@ -44,7 +44,7 @@ final class Store {
 
     /** A switch in Settings. Everything protective starts on. */
     boolean on(String key) {
-        boolean off = key.equals("lock") || key.equals("hideScreen") || key.equals("fresh");
+        boolean off = key.equals("lock") || key.equals("hideScreen") || key.equals("fresh") || key.equals("darkSites");
         return prefs.getBoolean(key, !off);
     }
 

@@ -8,12 +8,19 @@ import android.content.Context;
 import android.app.DownloadManager;
 import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
+import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.util.Rational;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.ImageDecoder;
 import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -29,6 +36,7 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -42,6 +50,8 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -68,6 +78,9 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -80,22 +93,33 @@ import java.util.concurrent.atomic.AtomicLong;
 import static io.github.kurt2345rt.aeronix.Look.*;
 
 public class MainActivity extends Activity {
-    private static final String HOME = "file:///android_asset/home.html";
     private static final int PICK_FILE = 1;
     private static final int DEFAULT_BROWSER = 2;
-    /** The same empty ad slots the Windows browser hides. */
-    private static final String HIDE_ADS = "ins.adsbygoogle,[id^=\"google_ads_iframe\"],[id^=\"div-gpt-ad\"],iframe[src*=\"doubleclick.net\"],"
-            + "iframe[src*=\"googlesyndication\"],.ad-slot,.adslot,.ad-banner,.advertisement,.sponsored-ad,amp-ad,[data-ad-slot],[data-google-query-id]{display:none!important}";
-    /** Shown on the home page until there are enough bookmarks. */
-    private static final String[][] SUGGESTED = {
-        {"https://www.google.com/", "Google"}, {"https://m.youtube.com/", "YouTube"}, {"https://m.facebook.com/", "Facebook"},
-        {"https://www.wikipedia.org/", "Wikipedia"}, {"https://mail.google.com/", "Gmail"}, {"https://maps.google.com/", "Maps"},
-        {"https://shopee.ph/", "Shopee"}, {"https://github.com/", "GitHub"},
-    };
-
+    private static final int PICK_PICTURE = 3;
+    private static final int PICK_BOOKMARKS = 4;
+    /** Most pages kept awake at once while memory saving is on, and how long one may sit unused. */
+    private static final int AWAKE = 6;
+    private static final long NAP_AFTER = 20 * 60_000;
+    /** Set while the app rebuilds itself for a new theme, which is not a new start. */
+    private static boolean restyling;
+    private Guard guard;
+    /** Tabs closed lately, newest first. Kept in memory only. */
+    private final List<Store.Page> closed = new ArrayList<>();
+    private Suggest suggest;
+    private ScrollView hints;
+    private LinearLayout hintList;
+    private boolean filling;
+    private LinearLayout notice;
+    private LinearLayout dock;
+    /** "Full screen" and "Pop-out video" from the menu. */
+    private boolean immersive;
+    private boolean popped;
     Store store;
     Icons icons;
     private Previews previews;
+    /** The new tab page, and its address in this window. */
+    private Home home;
+    private String HOME;
     private final List<Tab> tabs = new ArrayList<>();
     private Tab current;
     private volatile Set<String> adsOff = new HashSet<>();
@@ -109,8 +133,15 @@ public class MainActivity extends Activity {
     private FrameLayout frame;
     private LinearLayout root;
     private FrameLayout holder;
-    private LinearLayout topBar;
+    /** The bottom of the screen: the address box, then the buttons. */
+    private LinearLayout addressBar;
+    private LinearLayout nav;
     private LinearLayout findBar;
+    /** The buttons are tucked away while a page is being scrolled down. */
+    private boolean tucked;
+    private int pulled;
+    private long tuckedAt;
+    private boolean typingShown;
     private EditText findBox;
     private TextView findCount;
     private ImageView lockMark;
@@ -149,8 +180,14 @@ public class MainActivity extends Activity {
         lock = new LockState(this, store.on("lock"));
         boolean locked = lock.isOn() && AppLock.possible(this) && lock.expired();
         icons = new Icons(getFilesDir(), isPrivate());
+        Look.theme(store.text("theme", "dark"), store.text("accent", "#3d7bff"));
+        home = new Home(this, store, icons, isPrivate());
+        HOME = home.address();
         previews = new Previews(getCacheDir());
         passwords = new Passwords(this);
+        guard = new Guard(this);
+        boolean again = restyling;
+        restyling = false;
         adsOff = store.words("adsOff");
         blockedEver.set(store.number("blocked"));
         build();
@@ -166,23 +203,20 @@ public class MainActivity extends Activity {
         }
         applySettings();
 
+        boolean startHome = !again && "home".equals(store.text("startup", "restore"));
         if (!isPrivate()) {
-            if (store.on("fresh")) {
+            if (store.on("fresh") && !again) {
                 wipe();
                 store.save("tabs", new ArrayList<>());
             }
-            for (Store.Page p : store.pages("tabs")) {
-                Tab tab = new Tab(p.url);
-                tab.title = p.title;
-                previews.restore(tab);
-                tabs.add(tab);
-            }
+            restoreTabs();
         }
         int selected = store.selected();
-        Uri sent = webAddress(getIntent());
+        Uri sent = again ? null : webAddress(getIntent());
+        if (startHome) tabs.removeIf(t -> !t.pinned);
         if (sent != null) {
             open(sent.toString());
-        } else if (tabs.isEmpty()) {
+        } else if (tabs.isEmpty() || startHome) {
             open(HOME);
         } else {
             select(tabs.get(Math.max(0, Math.min(selected, tabs.size() - 1))));
@@ -191,7 +225,30 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         if (locked) showLock();
+        else if (again) showScreen(Screens.settings(this));
         justCreated = true;
+    }
+
+    private void restoreTabs() {
+        JSONArray marks;
+        try {
+            marks = new JSONArray(store.text("tabMarks", "[]"));
+        } catch (JSONException e) {
+            marks = new JSONArray();
+        }
+        int at = 0;
+        for (Store.Page p : store.pages("tabs")) {
+            // Version 1.4 kept its home page as a file.
+            Tab tab = new Tab(p.url.startsWith("file:") ? HOME : p.url);
+            tab.title = p.title;
+            JSONObject mark = marks.optJSONObject(at++);
+            if (mark != null) {
+                tab.pinned = mark.optBoolean("p");
+                tab.group = mark.optString("g");
+            }
+            previews.restore(tab);
+            tabs.add(tab);
+        }
     }
 
     /** True in the private tabs' window. */
@@ -221,8 +278,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        // Only our own app can open the private window, so its request can be trusted.
-        if (isPrivate() && intent.getBooleanExtra("fresh-tab", false)) {
+        // Our own two windows ask each other for a new tab. At worst another app gets a home page.
+        if (intent.getBooleanExtra("fresh-tab", false)) {
             closeScreen();
             hideTabs();
             open(HOME);
@@ -239,8 +296,18 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (!isPrivate()) {
             List<Store.Page> open = new ArrayList<>();
-            for (Tab t : tabs) open.add(new Store.Page(t.url, t.title));
+            JSONArray marks = new JSONArray();
+            for (Tab t : tabs) {
+                // A window a page opened may not have an address yet.
+                open.add(new Store.Page(t.url == null ? HOME : t.url, t.title));
+                try {
+                    marks.put(new JSONObject().put("p", t.pinned).put("g", t.group));
+                } catch (JSONException e) {
+                    marks.put(JSONObject.NULL);
+                }
+            }
             store.save("tabs", open);
+            store.setText("tabMarks", marks.toString());
             store.select(tabs.indexOf(current));
             store.setNumber("blocked", blockedEver.get());
             previews.save(tabs);
@@ -248,8 +315,90 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().flush();
         // Remember when the owner left: coming back later asks again.
         if (lockCover == null && lock.isOn()) lock.seenNow(awaitingResult ? 60_000 : 0);
-        if (current != null && current.web != null) current.web.onPause();
+        // A video popped out of the window keeps playing.
+        if (current != null && current.web != null && !isInPictureInPictureMode()) current.web.onPause();
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        if (popped && current != null && current.web != null) current.web.onPause();
+        super.onStop();
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // Leaving while a video fills the screen carries it along in a small window.
+        if (fullScreen != null) floatWindow();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean small, android.content.res.Configuration now) {
+        super.onPictureInPictureModeChanged(small, now);
+        if (small) return;
+        popped = false;
+        if (current != null && current.web != null) {
+            current.web.evaluateJavascript("(()=>{const v=document.querySelector('video[data-aeronix]');"
+                    + "if(v){v.style.cssText=v.dataset.aeronix;v.removeAttribute('data-aeronix')}})()", null);
+        }
+        arrange();
+    }
+
+    /** A video in a small window over other apps. Not for private tabs or a locked browser. */
+    private boolean floatWindow() {
+        if (isPrivate() || lock.isOn() || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+        try {
+            return enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).build());
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
+
+    void popOutVideo() {
+        if (isPrivate() || lock.isOn()) {
+            say("Pop-out video is off for private tabs and while Aeronix lock is on.");
+            return;
+        }
+        current.web.evaluateJavascript("(()=>{const all=[...document.querySelectorAll('video')].filter(v=>v.videoWidth>0);"
+                + "all.sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight);const v=all[0];if(!v)return false;"
+                + "v.dataset.aeronix=v.style.cssText;v.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;background:#000;object-fit:contain';"
+                + "v.play();return true})()", found -> {
+            if (!"true".equals(found)) {
+                say("No video to pop out here. Start the video, or tap its full screen button and then press Home.");
+                return;
+            }
+            popped = true;
+            arrange();
+            if (!floatWindow()) {
+                onPictureInPictureModeChanged(false, getResources().getConfiguration());
+                say("This phone does not allow pop-out video.");
+            }
+        });
+    }
+
+    /** The page alone, without the bars. Back brings them back. */
+    private void fillScreen(boolean on) {
+        immersive = on;
+        arrange();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (on) {
+                bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(WindowInsets.Type.systemBars());
+            } else {
+                bars.show(WindowInsets.Type.systemBars());
+            }
+        }
+        if (on) say("Press Back to leave full screen.");
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN && store.on("memorySaver")) {
+            for (Tab t : tabs) sleep(t);
+        }
     }
 
     @Override
@@ -315,24 +464,37 @@ public class MainActivity extends Activity {
     private void build() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        int sky = isPrivate() ? Color.rgb(19, 11, 33) : BG;
         int chrome = isPrivate() ? Color.rgb(32, 18, 54) : PANEL;
-        root.setBackgroundColor(chrome);
+        root.setBackgroundColor(sky);
         // Takes the first focus, so the address box does not open the keyboard by itself.
         root.setFocusableInTouchMode(true);
         root.setDefaultFocusHighlightEnabled(false); // or a grey sheet covers the whole screen
 
-        buildTopBar();
-        root.addView(topBar);
-        buildFindBar();
-        root.addView(findBar);
-
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setProgressTintList(ColorStateList.valueOf(CYAN));
-        root.addView(progress, new LinearLayout.LayoutParams(WIDE, dp(3)));
-
+        FrameLayout stage = new FrameLayout(this);
         holder = new FrameLayout(this);
         holder.setBackgroundColor(BG);
-        root.addView(holder, new LinearLayout.LayoutParams(WIDE, 0, 1));
+        stage.addView(holder, new FrameLayout.LayoutParams(WIDE, WIDE));
+        // The address suggestions lie over the page, the best one next to the box.
+        hints = new ScrollView(this);
+        hints.setFillViewport(true);
+        hints.setBackgroundColor(sky);
+        hints.setClickable(true);
+        hints.setVisibility(View.GONE);
+        hintList = new LinearLayout(this);
+        hintList.setOrientation(LinearLayout.VERTICAL);
+        hintList.setGravity(Gravity.BOTTOM);
+        hintList.setPadding(dp(8), dp(8), dp(8), dp(4));
+        hints.addView(hintList);
+        stage.addView(hints, new FrameLayout.LayoutParams(WIDE, WIDE));
+        root.addView(stage, new LinearLayout.LayoutParams(WIDE, 0, 1));
+
+        notice = new LinearLayout(this);
+        notice.setGravity(Gravity.CENTER_VERTICAL);
+        notice.setPadding(dp(14), dp(6), dp(6), dp(6));
+        notice.setBackgroundColor(RAISED);
+        notice.setVisibility(View.GONE);
+        root.addView(notice);
 
         fillBar = new LinearLayout(this);
         fillBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -341,8 +503,25 @@ public class MainActivity extends Activity {
         fillBar.setVisibility(View.GONE);
         root.addView(fillBar);
 
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable shelf = box(chrome, 0);
+        float round = dp(24);
+        shelf.setCornerRadii(new float[] {round, round, round, round, 0, 0, 0, 0});
+        dock.setBackground(shelf);
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setProgressTintList(ColorStateList.valueOf(CYAN));
+        LinearLayout.LayoutParams thin = new LinearLayout.LayoutParams(WIDE, dp(3));
+        thin.setMargins(dp(24), 0, dp(24), 0);
+        dock.addView(progress, thin);
+        buildAddressBar();
+        dock.addView(addressBar);
+        buildFindBar();
+        dock.addView(findBar);
+
+        nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams each = new LinearLayout.LayoutParams(0, dp(54), 1);
         back = icon(R.drawable.ic_back, "Back", v -> {
             if (current.warnedUrl != null) leaveWarning();
@@ -351,32 +530,42 @@ public class MainActivity extends Activity {
         forward = icon(R.drawable.ic_forward, "Forward", v -> {
             if (current.web != null && current.web.canGoForward()) current.web.goForward();
         });
-        bottom.addView(back, each);
-        bottom.addView(forward, each);
+        nav.addView(back, each);
+        nav.addView(forward, each);
         FrameLayout homeSpot = new FrameLayout(this);
         ImageButton home = icon(R.drawable.ic_home, "Home", v -> go(HOME));
-        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {ACCENT, CYAN});
-        glow.setShape(GradientDrawable.OVAL);
-        home.setBackground(glow);
-        homeSpot.addView(home, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
-        bottom.addView(homeSpot, each);
+        // A soft rounded tile with a thin coloured edge.
+        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {ACCENT & 0xffffff | 90 << 24, CYAN & 0xffffff | 50 << 24});
+        glass.setCornerRadius(dp(15));
+        glass.setStroke(dp(1), CYAN & 0xffffff | 150 << 24);
+        home.setBackground(glass);
+        homeSpot.addView(home, new FrameLayout.LayoutParams(dp(58), dp(40), Gravity.CENTER));
+        nav.addView(homeSpot, each);
         FrameLayout count = new FrameLayout(this);
         count.setBackgroundResource(ripple(this, true));
         count.setContentDescription("Tabs");
         count.setOnClickListener(v -> showTabs());
+        count.setOnLongClickListener(v -> {
+            newTabChoice();
+            return true;
+        });
         tabCount = bold(this, "1", 13, TEXT);
         tabCount.setGravity(Gravity.CENTER);
         GradientDrawable square = box(Color.TRANSPARENT, dp(7));
-        square.setStroke(dp(2), TEXT);
+        // Private tabs have a broken outline, so it is plain which kind you are in.
+        if (isPrivate()) square.setStroke(dp(2), Color.rgb(190, 160, 255), dp(4), dp(3));
+        else square.setStroke(dp(2), TEXT);
         tabCount.setBackground(square);
-        count.addView(tabCount, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        bottom.addView(count, each);
-        bottom.addView(icon(R.drawable.ic_menu, "Menu", v -> showMenu()), each);
-        root.addView(bottom);
+        count.addView(tabCount, new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+        nav.addView(count, each);
+        nav.addView(icon(R.drawable.ic_menu, "Menu", v -> showMenu()), each);
+        dock.addView(nav);
+        root.addView(dock);
 
         // Other screens (tabs, settings, the lock) are laid over the browser.
         frame = new FrameLayout(this);
-        frame.setBackgroundColor(chrome);
+        frame.setBackgroundColor(sky);
         frame.addView(root);
 
         // Newer Android draws apps behind the status and navigation bars: keep clear of them.
@@ -384,16 +573,139 @@ public class MainActivity extends Activity {
             frame.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets space = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(space.left, space.top, space.right, space.bottom);
+                // The strip under the buttons has their colour, the one above the page its own.
+                LayerDrawable around = new LayerDrawable(new Drawable[] {new ColorDrawable(sky), new ColorDrawable(chrome)});
+                around.setLayerGravity(1, Gravity.BOTTOM);
+                around.setLayerHeight(1, space.bottom);
+                v.setBackground(around);
+                // Closing the keyboard also finishes typing an address.
+                boolean keyboard = insets.isVisible(WindowInsets.Type.ime());
+                if (typingShown && !keyboard && address.hasFocus()) address.clearFocus();
+                typingShown = keyboard;
                 return WindowInsets.CONSUMED;
             });
         }
         setContentView(frame);
+        getWindow().setStatusBarColor(sky);
+        getWindow().setNavigationBarColor(chrome);
     }
 
-    private void buildTopBar() {
-        topBar = new LinearLayout(this);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(10), dp(7), dp(6), dp(6));
+    /** Which parts of the bottom bar show. */
+    private void arrange() {
+        boolean finding = findBar.getVisibility() == View.VISIBLE;
+        boolean typing = address.hasFocus();
+        // The home page has its own search box, so the address box waits until it is wanted.
+        boolean home = current != null && current.isHome() && current.warnedUrl == null;
+        addressBar.setVisibility(finding || (home && !typing) ? View.GONE : View.VISIBLE);
+        nav.setVisibility(finding || typing || (tucked && !home) ? View.GONE : View.VISIBLE);
+        dock.setVisibility(immersive || popped ? View.GONE : View.VISIBLE);
+    }
+
+    /** Fills the list over the address box. */
+    private void showHints(String typed) {
+        if (suggest == null) return;
+        List<Suggest.Row> rows = suggest.rows(typed, Links.engine(store));
+        hintList.removeAllViews();
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Suggest.Row row = rows.get(i);
+            // What the keyboard's Go button opens is marked.
+            boolean first = i == 0 && !typed.trim().isEmpty();
+            boolean search = row.kind.equals("search");
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(10), dp(8), dp(10), dp(8));
+            if (first) line.setBackground(box(PANEL, dp(16)));
+            else line.setBackgroundResource(ripple(this, false));
+            String name = row.title.isEmpty() ? Links.shortHost(row.url) : row.title;
+            View mark;
+            if (search) {
+                ImageView glass = picture(this, R.drawable.ic_search, CYAN);
+                glass.setBackground(box(RAISED, dp(11)));
+                mark = glass;
+            } else {
+                mark = siteMark(this, icons.get(Links.hostOf(row.url)), name);
+            }
+            line.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            LinearLayout text = new LinearLayout(this);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setPadding(dp(13), 0, 0, 0);
+            text.addView(oneLine(this, name, 15, TEXT));
+            String under = search ? "Search with " + Links.engine(store)[1]
+                    : (row.kind.equals("bookmark") ? "Bookmark  ·  " : "") + Suggest.plain(row.url);
+            text.addView(oneLine(this, under, 12, MUTED));
+            line.addView(text, new LinearLayout.LayoutParams(0, SNUG, 1));
+            line.setOnClickListener(v -> {
+                hideKeyboard();
+                go(row.url);
+            });
+            hintList.addView(line, new LinearLayout.LayoutParams(WIDE, SNUG));
+        }
+        hints.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
+        hints.post(() -> hints.scrollTo(0, hintList.getHeight())); // not fullScroll(), which takes the cursor
+    }
+
+    private void hideHints() {
+        suggest = null;
+        hints.setVisibility(View.GONE);
+        hintList.removeAllViews();
+    }
+
+    /** A line above the bars about something Aeronix just stopped, with one thing to do about it. */
+    private void notice(String text, String action, Runnable run) {
+        notice.removeAllViews();
+        notice.addView(words(this, text, 13, TEXT), new LinearLayout.LayoutParams(0, SNUG, 1));
+        if (action != null) {
+            TextView button = bold(this, action, 13, ACCENT);
+            button.setPadding(dp(12), dp(10), dp(8), dp(10));
+            button.setOnClickListener(v -> {
+                notice.setVisibility(View.GONE);
+                run.run();
+            });
+            notice.addView(button);
+        }
+        notice.addView(icon(R.drawable.ic_close_small, "Dismiss", v -> notice.setVisibility(View.GONE)), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        notice.setVisibility(View.VISIBLE);
+        int turn = notice.getChildAt(0).hashCode();
+        later(() -> {
+            if (notice.getChildCount() > 0 && notice.getChildAt(0).hashCode() == turn) notice.setVisibility(View.GONE);
+        }, 9000);
+    }
+
+    private void tuck(boolean away) {
+        pulled = 0;
+        if (tucked == away) return;
+        tucked = away;
+        tuckedAt = SystemClock.uptimeMillis();
+        arrange();
+    }
+
+    /** Scrolling down a page gives it more room; scrolling up brings the buttons back. */
+    private void scrolled(int y, int by) {
+        // The page changes size when they move, which scrolls it a little by itself.
+        if (SystemClock.uptimeMillis() - tuckedAt < 300) return;
+        pulled = (by > 0) == (pulled > 0) ? pulled + by : by;
+        if (y <= 0 || pulled < -dp(24)) tuck(false);
+        else if (pulled > dp(56) && y > dp(120)) tuck(true);
+    }
+
+    private void typeAddress() {
+        addressBar.setVisibility(View.VISIBLE);
+        address.requestFocus();
+        // After it has been laid out, or the keyboard may not come up.
+        address.post(() -> getSystemService(InputMethodManager.class).showSoftInput(address, 0));
+    }
+
+    /** The tab before or after this one, for a swipe along the address box. */
+    private void step(int by) {
+        int next = tabs.indexOf(current) + by;
+        if (next >= 0 && next < tabs.size()) select(tabs.get(next));
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void buildAddressBar() {
+        addressBar = new LinearLayout(this);
+        addressBar.setGravity(Gravity.CENTER_VERTICAL);
+        addressBar.setPadding(dp(12), dp(7), dp(6), dp(5));
 
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
@@ -417,18 +729,58 @@ public class MainActivity extends Activity {
             if (action != EditorInfo.IME_ACTION_GO && (event == null || event.getKeyCode() != KeyEvent.KEYCODE_ENTER || event.getAction() != KeyEvent.ACTION_DOWN)) return false;
             // Read first: leaving the box puts the old address back in it.
             String typed = address.getText().toString();
+            // A well known or often used site that was recognised opens, as marked in the list.
+            if (suggest != null && !typed.trim().isEmpty()) {
+                List<Suggest.Row> rows = suggest.rows(typed, Links.engine(store));
+                if (!rows.isEmpty() && rows.get(0).kind.equals("site")) typed = rows.get(0).url;
+            }
             hideKeyboard();
             go(typed);
             return true;
         });
         address.setOnFocusChangeListener((v, focused) -> {
             if (focused) {
+                suggest = new Suggest(store, isPrivate());
                 // The whole address, selected, ready to be typed over.
+                filling = true;
                 address.setText(current.isHome() ? "" : current.url);
+                filling = false;
                 address.post(address::selectAll);
+                arrange();
+                showHints("");
             } else {
+                hideHints();
                 refresh();
             }
+        });
+        address.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (!filling && address.hasFocus()) showHints(s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        // Out of use, a tap on the box starts typing and a swipe along it changes tab.
+        float[] from = new float[2];
+        address.setOnTouchListener((v, event) -> {
+            if (address.hasFocus()) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                from[0] = event.getRawX();
+                from[1] = event.getRawY();
+            } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float across = event.getRawX() - from[0];
+                float down = event.getRawY() - from[1];
+                if (Math.abs(across) > dp(64) && Math.abs(across) > 2 * Math.abs(down)) step(across < 0 ? 1 : -1);
+                else if (Math.abs(across) < dp(12) && Math.abs(down) < dp(12)) typeAddress();
+            }
+            return true;
         });
         pill.addView(address, new LinearLayout.LayoutParams(0, dp(42), 1));
         reload = icon(R.drawable.ic_reload, "Reload", v -> {
@@ -437,7 +789,7 @@ public class MainActivity extends Activity {
             else current.web.reload();
         });
         pill.addView(reload, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        topBar.addView(pill, new LinearLayout.LayoutParams(0, dp(44), 1));
+        addressBar.addView(pill, new LinearLayout.LayoutParams(0, dp(44), 1));
 
         FrameLayout shields = new FrameLayout(this);
         shields.setBackgroundResource(ripple(this, true));
@@ -453,7 +805,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(SNUG, dp(15), Gravity.TOP | Gravity.END);
         corner.topMargin = dp(4);
         shields.addView(badge, corner);
-        topBar.addView(shields, new LinearLayout.LayoutParams(dp(46), dp(44)));
+        addressBar.addView(shields, new LinearLayout.LayoutParams(dp(46), dp(44)));
     }
 
     private void buildFindBar() {
@@ -498,8 +850,8 @@ public class MainActivity extends Activity {
     }
 
     private void startFind() {
-        topBar.setVisibility(View.GONE);
         findBar.setVisibility(View.VISIBLE);
+        arrange();
         findBox.setText("");
         findCount.setText("");
         current.web.setFindListener((index, matches, done) -> findCount.setText(matches == 0 ? "0" : (index + 1) + "/" + matches));
@@ -511,7 +863,7 @@ public class MainActivity extends Activity {
         if (findBar.getVisibility() != View.VISIBLE) return;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(findBox.getWindowToken(), 0);
         findBar.setVisibility(View.GONE);
-        topBar.setVisibility(View.VISIBLE);
+        arrange();
         if (current.web != null) current.web.clearMatches();
         root.requestFocus();
     }
@@ -541,13 +893,62 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     private void apply(WebView web, String url) {
         // Websites expect white paper under them; our own home page is dark.
-        web.setBackgroundColor(HOME.equals(url) ? BG : Color.WHITE);
+        web.setBackgroundColor(Home.is(url) ? BG : Color.WHITE);
         WebSettings settings = web.getSettings();
-        settings.setJavaScriptEnabled(HOME.equals(url) || store.on("js"));
+        settings.setJavaScriptEnabled(Home.is(url) || store.on("js"));
         settings.setJavaScriptCanOpenWindowsAutomatically(!store.on("popups"));
         settings.setSafeBrowsingEnabled(store.on("safeBrowsing"));
-        settings.setTextZoom(Integer.parseInt(store.text("textZoom", "100")));
+        settings.setTextZoom(zoomFor(url));
+        settings.setMediaPlaybackRequiresUserGesture(store.on("autoplay"));
+        boolean dark = store.on("darkSites") && !Home.is(url);
+        if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(dark);
+        else settings.setForceDark(dark ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !store.on("cookies"));
+    }
+
+    private JSONObject zooms() {
+        try {
+            return new JSONObject(store.text("zooms", "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** The size chosen for this site, or the usual one from Settings. */
+    private int zoomFor(String url) {
+        int usual = Integer.parseInt(store.text("textZoom", "100"));
+        return Home.is(url) ? usual : zooms().optInt(Links.hostOf(url), usual);
+    }
+
+    void chooseZoom() {
+        String host = Links.hostOf(current.url);
+        int now = zoomFor(current.url);
+        Sheet sheet = new Sheet(this);
+        for (int size : new int[] {70, 85, 100, 115, 130, 150, 200}) {
+            sheet.row(R.drawable.ic_text, size + "%", size == now ? "✓" : null, true, () -> {
+                JSONObject all = zooms();
+                try {
+                    if (size == Integer.parseInt(store.text("textZoom", "100"))) all.remove(host);
+                    else all.put(host, size);
+                } catch (JSONException e) {
+                    return;
+                }
+                // A private tab changes size for now, but nothing is written down.
+                store.setText("zooms", all.toString());
+                current.web.getSettings().setTextZoom(size);
+            });
+        }
+        sheet.show();
+    }
+
+    private boolean shieldsOn(String url) {
+        return !adsOff.contains(Links.hostOf(url));
+    }
+
+    /** What runs inside a website for you. Asked for at each stage of loading; it only runs once. */
+    private void protect(WebView view, String url) {
+        if (url == null || !url.startsWith("http") || Home.is(url) || !store.on("js") || !shieldsOn(url)) return;
+        guard.protect(view, store.on("fingerprint"), store.on("gpc"), store.on("traps"), blockAds);
     }
 
     /** No screenshots, and nothing in the recent apps list. */
@@ -611,6 +1012,7 @@ public class MainActivity extends Activity {
         if (!asking) prompted = false;
         if (lockCover != null) return;
         // Nothing may stay on top of the lock, or be read from under it.
+        if (immersive) fillScreen(false);
         Sheet.closeOpen();
         for (AlertDialog question : questions) question.dismiss();
         questions.clear();
@@ -680,9 +1082,11 @@ public class MainActivity extends Activity {
     private void select(Tab tab) {
         endFind();
         passwords.hideFillBar();
+        notice.setVisibility(View.GONE);
         if (current != null && current != tab && current.web != null) {
             if (switcher == null) snapshot(current, () -> { });
             current.web.onPause();
+            current.seen = SystemClock.uptimeMillis();
         }
         current = tab;
         holder.removeAllViews();
@@ -693,16 +1097,53 @@ public class MainActivity extends Activity {
         tab.web.onResume();
         loading = false;
         progress.setVisibility(View.INVISIBLE);
+        tuck(false);
+        // A sleeping tab wakes with its back and forward pages.
+        Bundle kept = tab.kept;
+        tab.kept = null;
         if (tab.warnedUrl != null) showWarning(tab);
+        else if (fresh && kept != null && tab.web.restoreState(kept) != null) apply(tab.web, tab.url);
         else if (fresh && tab.url != null) load(tab, tab.url);
         else if (tab.isHome()) fillHome(tab);
         refresh();
+        saveMemory();
+    }
+
+    /** Lets a tab that is not in front give its memory back. */
+    private void sleep(Tab tab) {
+        if (tab == current || tab.web == null || tab.pinned || tab.warnedUrl != null || tab.url == null) return;
+        Bundle kept = new Bundle();
+        if (tab.web.saveState(kept) != null) tab.kept = kept;
+        holder.removeView(tab.web);
+        tab.web.destroy();
+        tab.web = null;
+        tab.watched = false;
+        tab.channel = null;
+    }
+
+    private void saveMemory() {
+        if (!store.on("memorySaver")) return;
+        List<Tab> awake = new ArrayList<>();
+        for (Tab t : tabs) {
+            if (t != current && t.web != null) awake.add(t);
+        }
+        awake.sort((a, b) -> Long.compare(b.seen, a.seen));
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < awake.size(); i++) {
+            Tab t = awake.get(i);
+            // A window just opened by a page has not been in front yet.
+            if (t.seen > 0 && (i >= AWAKE - 1 || now - t.seen > NAP_AFTER)) sleep(t);
+        }
     }
 
     private void close(Tab tab) {
         int index = tabs.indexOf(tab);
         if (index < 0) return;
         tabs.remove(index);
+        if (tab.url != null && tab.url.startsWith("http") && !tab.isHome() && tab.opener == null) {
+            closed.add(0, new Store.Page(tab.url, tab.title));
+            if (closed.size() > 15) closed.remove(closed.size() - 1);
+        }
         if (tab.web != null) {
             holder.removeView(tab.web);
             tab.web.destroy();
@@ -736,50 +1177,141 @@ public class MainActivity extends Activity {
         badge.setText(current.blocked > 99 ? "99+" : String.valueOf(current.blocked));
         badge.setVisibility(current.blocked > 0 && !off ? View.VISIBLE : View.GONE);
         shield.setImageTintList(ColorStateList.valueOf(current.warnedUrl != null ? RED : off && !home ? MUTED : CYAN));
+        arrange();
     }
 
-    // ------------------------------------------------------------ home page
+    // ------------------------------------------------------------ new tab page
 
-    /** Page titles are long: the part before the first dash or bar is usually the name. */
-    private static String tileName(Store.Page page) {
-        String name = page.title.split("\\s+[-|\\u00b7\\u2013\\u2014]\\s+|: ", 2)[0].trim();
-        return name.isEmpty() ? Links.shortHost(page.url) : name;
-    }
-
-    /** Gives the home page this phone's own numbers and sites. */
-    private void fillHome(Tab tab) {
-        if (tab.web == null || !HOME.equals(tab.web.getUrl())) return;
-        List<String[]> sites = new ArrayList<>();
-        Set<String> hosts = new HashSet<>();
-        for (Store.Page p : store.pages("bookmarks")) {
-            if (sites.size() < 8 && hosts.add(Links.hostOf(p.url))) sites.add(new String[] {p.url, tileName(p)});
-        }
-        for (String[] s : SUGGESTED) {
-            if (sites.size() < 8 && hosts.add(Links.hostOf(s[0]))) sites.add(s);
-        }
-        try {
-            JSONArray list = new JSONArray();
-            for (String[] s : sites) list.put(new JSONObject().put("url", s[0]).put("name", s[1]).put("icon", icons.inline(Links.hostOf(s[0]))));
-            String[] engine = Links.engine(store.text("engine", "google"));
-            JSONObject data = new JSONObject()
-                    .put("private", isPrivate())
-                    .put("engine", engine[2])
-                    .put("engineName", engine[1])
-                    .put("blocked", blockedEver.get())
-                    .put("dangerous", store.number("dangerous"))
-                    .put("upgraded", store.number("upgraded"))
-                    .put("sites", list);
-            tab.web.evaluateJavascript("setup(" + data + ")", null);
-        } catch (JSONException e) {
-            return; // the page keeps working without it
-        }
+    /** The buttons on the new tab page itself. No other page can press them. */
+    private void homeButton(String name) {
         if (isPrivate()) return;
-        List<String> wanted = new ArrayList<>(hosts);
-        icons.fetch(wanted, () -> {
-            if (tab == current && tab.isHome()) fillHome(tab);
-        });
+        if ("private".equals(name)) {
+            toPrivate();
+        } else if ("bookmarks".equals(name)) {
+            showScreen(Screens.bookmarks(this));
+        } else if ("history".equals(name)) {
+            showScreen(Screens.history(this));
+        } else if ("passwords".equals(name)) {
+            passwords.open();
+        }
     }
 
+    /** Gives the page a line to the app that only it can use. */
+    private void connect(Tab tab) {
+        WebMessagePort[] line = tab.web.createWebMessageChannel();
+        line[0].setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override
+            public void onMessage(WebMessagePort port, WebMessage message) {
+                if (tab == current && tab.isHome() && lockCover == null) fromHome(message.getData());
+            }
+        });
+        tab.web.postWebMessage(new WebMessage("aeronix", new WebMessagePort[] {line[1]}), Uri.parse("https://aeronix.newtab"));
+    }
+
+    private void fromHome(String data) {
+        try {
+            JSONObject m = new JSONObject(data);
+            String url = m.optString("url");
+            switch (m.optString("cmd")) {
+                case "type":
+                    typeAddress();
+                    break;
+                case "navigate":
+                    go(m.optString("text"));
+                    break;
+                case "open":
+                    if (url.startsWith("http")) open(url);
+                    break;
+                case "drawer":
+                    if (isPrivate()) say("Shields are on in private tabs.");
+                    else showScreen(Screens.settings(this));
+                    break;
+                case "quick":
+                    homeButton(m.optString("name"));
+                    break;
+                case "nt-set":
+                    home.set(m.optString("key"), m.get("value"));
+                    widgets();
+                    break;
+                case "sc-save":
+                    if (!isPrivate()) home.saveShortcut(m.optString("orig"), m.optString("title"), url);
+                    break;
+                case "sc-remove":
+                    store.remove("shortcuts", url);
+                    break;
+                case "sc-move":
+                    if (!isPrivate()) home.moveShortcut(m.optInt("from", -1), m.optInt("to", -1));
+                    break;
+                case "recent-remove":
+                    store.remove("history", url);
+                    break;
+                case "widgets":
+                    widgets();
+                    break;
+                case "place-search":
+                    findPlaces(m.optString("text").trim());
+                    break;
+                case "bg-choose":
+                    choosePicture();
+                    break;
+                default:
+                    break;
+            }
+        } catch (JSONException e) {
+            // not a message of ours
+        }
+    }
+
+    private void tellHome(String script) {
+        if (current != null && current.web != null && current.isHome()) current.web.evaluateJavascript(script, null);
+    }
+
+    private void widgets() {
+        home.refresh(() -> tellHome("window.__widgets && __widgets()"));
+    }
+
+    private void findPlaces(String text) {
+        if (isPrivate() || text.length() < 2 || text.length() > 60) return;
+        new Thread(() -> {
+            String found = Rules.ask("places", text, "");
+            root.post(() -> tellHome("window.__places && __places(" + found + ")"));
+        }, "places").start();
+    }
+
+    private void choosePicture() {
+        if (isPrivate()) return;
+        try {
+            awaitingResult = true;
+            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), PICK_PICTURE);
+        } catch (ActivityNotFoundException e) {
+            awaitingResult = false;
+            say("No app on this phone can pick a picture.");
+        }
+    }
+
+    /** Keeps a copy of the picture, no larger than a screen needs. */
+    private void keepPicture(Uri picked) {
+        try {
+            Bitmap picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), picked), (decoder, info, source) -> {
+                int longest = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                if (longest > 2200) decoder.setTargetSampleSize((longest + 2199) / 2200);
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+            try (OutputStream out = new FileOutputStream(Home.wallpaper(this))) {
+                picture.compress(Bitmap.CompressFormat.JPEG, 88, out);
+            }
+            home.set("newtab_background", "image");
+            tellHome("window.__refresh && __refresh()");
+        } catch (IOException e) {
+            say("That picture could not be read.");
+        }
+    }
+
+    /** Fresh numbers and sites for a new tab page that is already open. */
+    private void fillHome(Tab tab) {
+        home.blocked = blockedEver.get();
+        if (tab.web != null && Home.is(tab.web.getUrl())) tab.web.evaluateJavascript("window.__refresh && __refresh()", null);
+    }
     // ------------------------------------------------------------ going to a page
 
     void go(String typed) {
@@ -789,7 +1321,7 @@ public class MainActivity extends Activity {
             holder.removeView(warning);
             warning = null;
         }
-        load(current, typed.equals(HOME) ? HOME : Links.addressFor(typed, store.text("engine", "google")));
+        load(current, typed.equals(HOME) ? HOME : Links.addressFor(typed, Links.engine(store)));
         refresh();
     }
 
@@ -798,7 +1330,8 @@ public class MainActivity extends Activity {
         tab.url = safe;
         if (stopIfDangerous(tab, safe)) return;
         apply(tab.web, safe);
-        tab.web.loadUrl(safe);
+        if (safe.startsWith("http") && !Home.is(safe) && store.on("gpc")) tab.web.loadUrl(safe, Map.of("Sec-GPC", "1"));
+        else tab.web.loadUrl(safe);
     }
 
     private String tidied(String url) {
@@ -817,12 +1350,12 @@ public class MainActivity extends Activity {
 
     private boolean isDangerous(String url) {
         String host = Links.hostOf(url);
-        return !host.isEmpty() && !allowed.contains(host) && Rules.warning(host) != null;
+        return !host.isEmpty() && !Home.is(url) && !allowed.contains(host) && Rules.warning(host) != null;
     }
 
     private boolean stopIfDangerous(Tab tab, String url) {
         String host = Links.hostOf(url);
-        if (host.isEmpty() || allowed.contains(host)) return false;
+        if (host.isEmpty() || Home.is(url) || allowed.contains(host)) return false;
         String found = Rules.warning(host);
         if (found == null) return false;
         if (!url.equals(tab.warnedUrl)) store.setNumber("dangerous", store.number("dangerous") + 1);
@@ -841,7 +1374,9 @@ public class MainActivity extends Activity {
         if (warning != null) holder.removeView(warning);
         ScrollView scroll = new ScrollView(this);
         int color = tab.warnedLevel == 2 ? RED : AMBER;
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {Color.argb(80, Color.red(color), Color.green(color), Color.blue(color)), BG, BG}));
+        // A tint over solid colour, so nothing of the page behind shows through.
+        GradientDrawable tint = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {Color.argb(80, Color.red(color), Color.green(color), Color.blue(color)), BG, BG});
+        scroll.setBackground(new LayerDrawable(new Drawable[] {new ColorDrawable(BG), tint}));
         scroll.setClickable(true);
         scroll.setFillViewport(true);
         LinearLayout page = new LinearLayout(this);
@@ -966,8 +1501,12 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         apply(web, tab.url);
+        if (tab.desktop) settings.setUserAgentString(desktopAgent());
         // Password apps are not offered anything typed in private tabs.
         if (isPrivate()) web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        web.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
+            if (tab == current) scrolled(y, y - oldY);
+        });
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -982,6 +1521,12 @@ public class MainActivity extends Activity {
                         askPlain(tab, url);
                         return true;
                     }
+                    // Redirect Guard: a page may not send you off to advertising.
+                    String from = tab.opener != null ? tab.opener : tab.url;
+                    if (store.on("redirects") && from != null && shieldsOn(from) && Guard.stops(from, url, request.hasGesture(), request.isRedirect())) {
+                        stopped(tab, url);
+                        return true;
+                    }
                     String better = secured(tab, tidied(url));
                     if (!better.equals(url)) {
                         load(tab, better);
@@ -991,6 +1536,7 @@ public class MainActivity extends Activity {
                     apply(view, url);
                     return false;
                 }
+                if (scheme.equals("aeronix")) return true;
                 if (scheme.equals("about") || scheme.equals("blob") || scheme.equals("data")) return false;
                 if (scheme.equals("file") || scheme.equals("content") || scheme.equals("javascript")) return true;
                 if (request.hasGesture()) openOutside(url);
@@ -1001,6 +1547,12 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 if (!url.startsWith("http")) return null;
+                if (request.isForMainFrame() && Home.is(url)) {
+                    tab.page = url;
+                    home.blocked = blockedEver.get();
+                }
+                WebResourceResponse own = home.serve(request, tab.page);
+                if (own != null) return own;
                 if (request.isForMainFrame()) {
                     // Nothing is fetched from a dangerous site, however the page got there.
                     return isDangerous(url) ? nothing() : null;
@@ -1023,13 +1575,21 @@ public class MainActivity extends Activity {
                 tab.watched = false;
                 if (tab == current) passwords.hideFillBar();
                 apply(view, url);
+                // A pop-up whose first page is advertising is closed again.
+                if (tab.opener != null && store.on("redirects") && shieldsOn(tab.opener) && Guard.stops(tab.opener, url, true, false)) {
+                    view.stopLoading();
+                    stopped(tab, url);
+                    return;
+                }
                 if (stopIfDangerous(tab, url)) {
                     view.stopLoading();
                     return;
                 }
+                protect(view, url);
                 if (tab == current) {
                     loading = true;
                     progress.setVisibility(View.VISIBLE);
+                    tuck(false);
                     refresh();
                 }
             }
@@ -1037,30 +1597,30 @@ public class MainActivity extends Activity {
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 passwords.watch(tab);
+                protect(view, url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 passwords.watch(tab);
+                protect(view, url);
+                if (url.startsWith("http")) tab.opener = null;
                 if (tab == current) {
                     loading = false;
                     progress.setVisibility(View.INVISIBLE);
                     refresh();
                 }
-                if (HOME.equals(url)) {
+                if (Home.is(url)) {
                     tab.title = "Home";
-                    fillHome(tab);
+                    connect(tab);
+                    widgets();
                 }
                 // A moment later, once the page is drawn.
                 root.postDelayed(() -> {
                     if (tab == current && switcher == null && warning == null) snapshot(tab, () -> { });
                 }, 700);
-                if (!url.startsWith("http") || tab.warnedUrl != null) return;
-                store.visited(url, view.getTitle() == null ? "" : view.getTitle());
-                if (blockAds && !adsOff.contains(Links.hostOf(url))) {
-                    view.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent=" + JSONObject.quote(HIDE_ADS)
-                            + ";(document.head||document.documentElement).appendChild(s)})()", null);
-                }
+                if (!url.startsWith("http") || Home.is(url) || tab.warnedUrl != null) return;
+                if (store.on("saveHistory")) store.visited(url, view.getTitle() == null ? "" : view.getTitle());
             }
 
             @Override
@@ -1118,13 +1678,18 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedIcon(WebView view, Bitmap icon) {
                 tab.icon = icon;
-                if (tab.url != null && tab.url.startsWith("http")) icons.put(Links.hostOf(tab.url), icon);
+                if (tab.url != null && tab.url.startsWith("http") && !tab.isHome()) icons.put(Links.hostOf(tab.url), icon);
             }
 
             @Override
             public boolean onCreateWindow(WebView view, boolean dialog, boolean fromTap, Message result) {
-                if (!fromTap && store.on("popups")) return false;
+                if (!fromTap && store.on("popups")) {
+                    if (tab == current) notice("Blocked a pop-up window.", null, null);
+                    return false;
+                }
                 Tab child = new Tab(null);
+                child.opener = tab.url;
+                child.group = tab.group;
                 tabs.add(child);
                 select(child);
                 ((WebView.WebViewTransport) result.obj).setWebView(child.web);
@@ -1181,6 +1746,15 @@ public class MainActivity extends Activity {
         return web;
     }
 
+    /** Redirect Guard stopped a page. A window opened only for that is closed again. */
+    private void stopped(Tab tab, String url) {
+        boolean popup = tab.opener != null;
+        root.post(() -> {
+            if (popup && tabs.size() > 1) close(tab);
+            notice("Stopped this page from opening " + Links.shortHost(url), "Open anyway", () -> open(url));
+        });
+    }
+
     private void leaveFullScreen() {
         if (fullScreen == null) return;
         ((ViewGroup) getWindow().getDecorView()).removeView(fullScreen);
@@ -1194,6 +1768,8 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         awaitingResult = false;
+        if (request == PICK_PICTURE && result == RESULT_OK && data != null && data.getData() != null) keepPicture(data.getData());
+        if (request == PICK_BOOKMARKS && result == RESULT_OK && data != null && data.getData() != null) Tools.importBookmarks(this, data.getData());
         if (request == PICK_FILE && chosenFile != null) {
             chosenFile.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             chosenFile = null;
@@ -1210,8 +1786,10 @@ public class MainActivity extends Activity {
         if (name.toLowerCase(Locale.ROOT).endsWith(".apk")) message.append("\n\nThis is an app. Only install apps from people you trust.");
         if (url.startsWith("http:")) message.append("\n\nThe connection is not encrypted, so the file could be changed on the way.");
         if (isPrivate()) message.append("\n\nThe file stays on your phone after you close private tabs.");
+        String trick = Guard.disguised(name, url, disposition);
+        if (trick != null) message.append("\n\nWARNING: ").append(trick);
         show(new AlertDialog.Builder(this)
-                .setTitle("Download this file?")
+                .setTitle(trick == null ? "Download this file?" : "This file looks like a trick")
                 .setMessage(message)
                 .setPositiveButton("Download", (dialog, which) -> {
                     try {
@@ -1235,34 +1813,274 @@ public class MainActivity extends Activity {
 
     private void showMenu() {
         hideKeyboard();
-        boolean web = current.url != null && current.url.startsWith("http") && current.warnedUrl == null;
+        boolean web = current.url != null && current.url.startsWith("http") && !current.isHome() && current.warnedUrl == null;
         boolean saved = web && store.isBookmarked(current.url);
-        Sheet menu = new Sheet(this).tile(R.drawable.ic_plus, "New tab", true, () -> open(HOME));
+        Runnable downloads = () -> startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+        Sheet menu = new Sheet(this).tile(R.drawable.ic_plus, "New tab", true, false, () -> open(HOME));
         if (isPrivate()) {
-            menu.tile(R.drawable.ic_share, "Share", web, this::share)
-                    .tile(R.drawable.ic_search, "Find", web, this::startFind)
-                    .row(R.drawable.ic_download, "Downloads", null, true, () -> startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)))
-                    .row(R.drawable.ic_desktop, "Desktop site", current.desktop ? "On" : "Off", web, this::desktopSite)
-                    .row(R.drawable.ic_back, "Back to normal tabs", null, true, this::toNormal)
-                    .row(R.drawable.ic_trash, "Close private tabs", "erases everything", true, this::endPrivate);
+            menu.tile(R.drawable.ic_share, "Share", web, false, this::share)
+                    .tile(R.drawable.ic_search, "Find in page", web, false, this::startFind)
+                    .tile(R.drawable.ic_desktop, "Desktop site", web, current.desktop, this::desktopSite)
+                    .tile(R.drawable.ic_download, "Downloads", true, false, downloads)
+                    .tile(R.drawable.ic_back, "Normal tabs", true, false, this::toNormal)
+                    .tile(R.drawable.ic_trash, "Erase all", true, false, this::endPrivate);
         } else {
-            menu.tile(R.drawable.ic_private, "Private tab", true, this::toPrivate)
-                    .tile(saved ? R.drawable.ic_bookmark_full : R.drawable.ic_bookmark, saved ? "Saved" : "Bookmark", web, this::toggleBookmark)
-                    .tile(R.drawable.ic_share, "Share", web, this::share)
-                    .row(R.drawable.ic_search, "Find in page", null, web, this::startFind)
-                    .row(R.drawable.ic_star, "Bookmarks", null, true, () -> showScreen(Screens.bookmarks(this)))
-                    .row(R.drawable.ic_history, "History", null, true, () -> showScreen(Screens.history(this)))
-                    .row(R.drawable.ic_key, "Passwords", null, true, passwords::open)
-                    .row(R.drawable.ic_download, "Downloads", null, true, () -> startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)))
-                    .row(R.drawable.ic_desktop, "Desktop site", current.desktop ? "On" : "Off", web, this::desktopSite)
-                    .row(R.drawable.ic_settings, "Settings", null, true, () -> showScreen(Screens.settings(this)));
-            if (lock.isOn()) menu.row(R.drawable.ic_lock, "Lock now", null, true, this::showLock);
+            menu.tile(R.drawable.ic_private, "Private tab", true, false, this::toPrivate)
+                    .tile(saved ? R.drawable.ic_bookmark_full : R.drawable.ic_bookmark, saved ? "Saved" : "Bookmark", web, saved, () -> toggleBookmark(current))
+                    .tile(R.drawable.ic_share, "Share", web, false, this::share)
+                    .tile(R.drawable.ic_star, "Bookmarks", true, false, () -> showScreen(Screens.bookmarks(this)))
+                    .tile(R.drawable.ic_history, "History", true, false, () -> showScreen(Screens.history(this)))
+                    .tile(R.drawable.ic_download, "Downloads", true, false, downloads)
+                    .tile(R.drawable.ic_key, "Passwords", true, false, passwords::open)
+                    .tile(R.drawable.ic_search, "Find in page", web, false, this::startFind)
+                    .tile(R.drawable.ic_desktop, "Desktop site", web, current.desktop, this::desktopSite)
+                    .tile(R.drawable.ic_settings, "Settings", true, false, () -> showScreen(Screens.settings(this)));
+            if (lock.isOn()) menu.tile(R.drawable.ic_lock, "Lock now", true, false, this::showLock);
+            else menu.tile(R.drawable.ic_trash, "Clear data", true, false, this::clearData);
         }
+        menu.row(R.drawable.ic_code, "Page tools", "›", true, this::pageTools);
         menu.show();
+    }
+
+    private static boolean isWeb(Tab tab) {
+        return tab.url != null && tab.url.startsWith("http") && !tab.isHome() && tab.warnedUrl == null;
+    }
+
+    private void pageTools() {
+        boolean web = isWeb(current);
+        Tab tab = current;
+        Sheet sheet = new Sheet(this);
+        sheet.row(R.drawable.ic_history, "Recently closed", closed.isEmpty() ? null : String.valueOf(closed.size()), !closed.isEmpty(), this::showClosed);
+        if (!isPrivate()) sheet.row(R.drawable.ic_plus, "Add to new tab page", null, web, () -> addToHome(tab));
+        sheet.row(R.drawable.ic_text, "Page zoom", web ? zoomFor(tab.url) + "%" : null, web, this::chooseZoom);
+        sheet.row(R.drawable.ic_download, "Print or save as PDF", null, web, () -> Tools.print(this, tab.web, tab.title));
+        // Where screenshots are switched off, this is too.
+        sheet.row(R.drawable.ic_desktop, "Save a screenshot", null, !isPrivate() && !store.on("hideScreen"),
+                () -> later(() -> Tools.screenshot(this, getWindow(), holder), 350));
+        sheet.row(R.drawable.ic_forward, "Full screen", null, web, () -> fillScreen(true));
+        sheet.row(R.drawable.ic_popup, "Pop-out video", null, web, this::popOutVideo);
+        sheet.row(R.drawable.ic_shield, "Site safety check", null, web, () -> Tools.safety(this, tab.url, tab.blocked, blockAds && shieldsOn(tab.url)));
+        sheet.row(R.drawable.ic_link, "Copy link without trackers", null, web, () -> Tools.copyLink(this, tab.url));
+        sheet.row(R.drawable.ic_trash, "Forget this site", null, web, () -> askForget(tab, () -> { }));
+        sheet.show();
+    }
+
+    private void addToHome(Tab tab) {
+        home.saveShortcut("", tab.title, tab.url);
+        say("Added to your new tab page.");
+    }
+
+    private void showClosed() {
+        Sheet sheet = new Sheet(this);
+        for (Store.Page p : closed) {
+            sheet.row(R.drawable.ic_history, p.title.isEmpty() ? Links.shortHost(p.url) : p.title.length() > 40 ? p.title.substring(0, 40) + "…" : p.title, null, true, () -> {
+                closed.remove(p);
+                open(p.url);
+            });
+        }
+        sheet.show();
+    }
+
+    private void askForget(Tab tab, Runnable after) {
+        String site = Guard.site(tab.url);
+        show(new AlertDialog.Builder(this)
+                .setTitle("Forget " + site + "?")
+                .setMessage("Deletes its cookies, stored data and history from this phone. You will be signed out there. Bookmarks and saved passwords stay.")
+                .setPositiveButton("Forget", (dialog, which) -> {
+                    forget(tab);
+                    after.run();
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    private void forget(Tab tab) {
+        String url = tab.url;
+        String site = Guard.site(url);
+        java.util.function.Predicate<String> there = u -> u != null && Guard.site(u).equals(site);
+        // The page empties its own storage first; then every tab on the site leaves it.
+        Runnable rest = () -> {
+            Tools.forgetSiteData(url);
+            for (Tab t : tabs) {
+                if (!there.test(t.url)) continue;
+                t.kept = null;
+                t.preview = null;
+                if (t.web == null) {
+                    t.url = HOME;
+                    t.title = "";
+                } else {
+                    t.web.clearHistory();
+                    load(t, HOME);
+                }
+            }
+            closed.removeIf(p -> there.test(p.url));
+            List<Store.Page> history = store.pages("history");
+            history.removeIf(p -> there.test(p.url));
+            store.save("history", history);
+            refresh();
+            say(site + " was forgotten.");
+        };
+        if (tab.web == null) {
+            rest.run();
+            return;
+        }
+        tab.web.evaluateJavascript("(()=>{try{localStorage.clear();sessionStorage.clear()}catch(e){}"
+                + "try{indexedDB.databases().then(a=>a.forEach(d=>indexedDB.deleteDatabase(d.name)))}catch(e){}"
+                + "try{caches.keys().then(a=>a.forEach(k=>caches.delete(k)))}catch(e){}"
+                + "try{navigator.serviceWorker.getRegistrations().then(a=>a.forEach(r=>r.unregister()))}catch(e){}})()", done -> later(rest, 400));
+    }
+
+    private void toggleShields(Tab tab) {
+        String host = Links.hostOf(tab.url);
+        Set<String> next = new HashSet<>(adsOff);
+        if (!next.remove(host)) next.add(host);
+        adsOff = next;
+        store.setWords("adsOff", next);
+        tab.blocked = 0;
+        if (tab.web != null) tab.web.reload();
+        else tab.kept = null;
+        refresh();
+        say(next.contains(host) ? "Shields are off for " + Links.shortHost(tab.url) : "Shields are on for " + Links.shortHost(tab.url));
+    }
+
+    // ------------------------------------------------------------ the tab menu
+
+    private void redrawTabs() {
+        if (switcher == null) return;
+        switcher.setCurrent(current);
+        switcher.fill(false);
+        tabCount.setText(String.valueOf(tabs.size()));
+    }
+
+    /** Holding a tab's card. */
+    private void tabMenu(Tab tab) {
+        boolean web = isWeb(tab);
+        Sheet sheet = new Sheet(this);
+        sheet.row(R.drawable.ic_bookmark, tab.pinned ? "Unpin tab" : "Pin tab", null, true, () -> {
+            tab.pinned = !tab.pinned;
+            tabs.sort((a, b) -> Boolean.compare(b.pinned, a.pinned));
+            redrawTabs();
+        });
+        sheet.row(R.drawable.ic_plus, "Duplicate tab", null, tab.url != null, () -> {
+            Tab copy = new Tab(tab.url);
+            copy.title = tab.title;
+            copy.group = tab.group;
+            copy.desktop = tab.desktop;
+            tabs.add(tabs.indexOf(tab) + 1, copy);
+            tabs.sort((a, b) -> Boolean.compare(b.pinned, a.pinned));
+            select(copy);
+            hideTabs();
+        });
+        sheet.row(R.drawable.ic_star, tab.group.isEmpty() ? "Add to group" : "Change group", tab.group.isEmpty() ? null : tab.group, true, () -> chooseGroup(tab));
+        if (!isPrivate()) {
+            boolean saved = web && store.isBookmarked(tab.url);
+            sheet.row(R.drawable.ic_bookmark_full, saved ? "Remove bookmark" : "Bookmark", null, web, () -> toggleBookmark(tab));
+            sheet.row(R.drawable.ic_home, "Add to new tab page", null, web, () -> addToHome(tab));
+        }
+        sheet.row(R.drawable.ic_link, "Copy link without trackers", null, web, () -> Tools.copyLink(this, tab.url));
+        sheet.row(R.drawable.ic_shield, "Site safety check", null, web, () -> Tools.safety(this, tab.url, tab.blocked, blockAds && shieldsOn(tab.url)));
+        sheet.row(R.drawable.ic_check, web && !shieldsOn(tab.url) ? "Turn Shields on for this site" : "Turn Shields off for this site", null, web && blockAds, () -> toggleShields(tab));
+        sheet.row(R.drawable.ic_trash, "Forget this site", null, web, () -> askForget(tab, this::redrawTabs));
+        sheet.row(R.drawable.ic_close, "Close other tabs", null, tabs.size() > 1, () -> {
+            if (tab != current) select(tab);
+            for (Tab t : new ArrayList<>(tabs)) {
+                if (t != tab && !t.pinned) close(t);
+            }
+            redrawTabs();
+        });
+        sheet.show();
+    }
+
+    private void chooseGroup(Tab tab) {
+        Set<String> names = new java.util.LinkedHashSet<>();
+        for (Tab t : tabs) {
+            if (!t.group.isEmpty()) names.add(t.group);
+        }
+        Sheet sheet = new Sheet(this);
+        for (String name : names) {
+            sheet.row(R.drawable.ic_star, name, name.equals(tab.group) ? "✓" : null, true, () -> group(tab, name));
+        }
+        sheet.row(R.drawable.ic_plus, "New group", null, true, () -> {
+            EditText box = new EditText(this);
+            box.setSingleLine(true);
+            box.setHint("Group name");
+            FrameLayout around = new FrameLayout(this);
+            around.setPadding(dp(20), dp(8), dp(20), 0);
+            around.addView(box);
+            show(new AlertDialog.Builder(this)
+                    .setTitle("New group")
+                    .setView(around)
+                    .setPositiveButton("Create", (dialog, which) -> {
+                        String name = box.getText().toString().trim();
+                        if (!name.isEmpty()) group(tab, name.length() > 24 ? name.substring(0, 24) : name);
+                    })
+                    .setNegativeButton("Cancel", null));
+        });
+        if (!tab.group.isEmpty()) sheet.row(R.drawable.ic_close, "Remove from group", null, true, () -> group(tab, ""));
+        sheet.show();
+    }
+
+    /** Tabs of one group sit together. */
+    private void group(Tab tab, String name) {
+        tab.group = name;
+        int last = -1;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (tabs.get(i) != tab && !name.isEmpty() && tabs.get(i).group.equals(name)) last = i;
+        }
+        if (last >= 0) {
+            int from = tabs.indexOf(tab);
+            tabs.remove(from);
+            tabs.add(from < last ? last : last + 1, tab);
+            tabs.sort((a, b) -> Boolean.compare(b.pinned, a.pinned));
+        }
+        redrawTabs();
+    }
+
+    // ------------------------------------------------------------ asked for by Settings
+
+    /** Themes are painted when the screen is built, so it is built again. */
+    void restyle() {
+        restyling = true;
+        awaitingResult = true; // not leaving the browser, so no new unlock is asked
+        recreate();
+    }
+
+    void chooseBookmarksFile() {
+        try {
+            awaitingResult = true;
+            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("text/html").addCategory(Intent.CATEGORY_OPENABLE), PICK_BOOKMARKS);
+        } catch (ActivityNotFoundException e) {
+            awaitingResult = false;
+            say("No app on this phone can pick a file.");
+        }
     }
 
     private void toPrivate() {
         startActivity(new Intent(this, PrivateActivity.class).putExtra("fresh-tab", true));
+    }
+
+    /** Holding a new tab or tabs button asks which kind of tab. */
+    private void newTabChoice() {
+        Sheet sheet = new Sheet(this);
+        if (isPrivate()) {
+            sheet.row(R.drawable.ic_private, "New private tab", null, true, () -> {
+                open(HOME);
+                hideTabs();
+            });
+            sheet.row(R.drawable.ic_plus, "New normal tab", null, true, () -> {
+                hideTabs();
+                startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("fresh-tab", true));
+            });
+        } else {
+            sheet.row(R.drawable.ic_plus, "New tab", null, true, () -> {
+                open(HOME);
+                hideTabs();
+            });
+            sheet.row(R.drawable.ic_private, "New private tab", null, true, () -> {
+                hideTabs();
+                toPrivate();
+            });
+        }
+        sheet.show();
     }
 
     private void toNormal() {
@@ -1291,7 +2109,7 @@ public class MainActivity extends Activity {
     /** The shield next to the address: what is being done for this site. */
     private void showShields() {
         hideKeyboard();
-        String host = Links.hostOf(current.url);
+        String host = current.isHome() ? "" : Links.hostOf(current.url);
         if (host.isEmpty()) {
             if (isPrivate()) say("Shields are on in private tabs.");
             else showScreen(Screens.settings(this));
@@ -1356,13 +2174,13 @@ public class MainActivity extends Activity {
         refresh();
     }
 
-    private void toggleBookmark() {
-        if (store.isBookmarked(current.url)) {
-            store.remove("bookmarks", current.url);
+    private void toggleBookmark(Tab tab) {
+        if (store.isBookmarked(tab.url)) {
+            store.remove("bookmarks", tab.url);
             say("Bookmark removed");
         } else {
             List<Store.Page> all = store.pages("bookmarks");
-            all.add(0, new Store.Page(current.url, current.title));
+            all.add(0, new Store.Page(tab.url, tab.title));
             store.save("bookmarks", all);
             say("Bookmark added");
         }
@@ -1373,11 +2191,13 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(send, "Share page"));
     }
 
+    private String desktopAgent() {
+        return WebSettings.getDefaultUserAgent(this).replaceFirst("\\(Linux; Android[^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile ", " ");
+    }
+
     private void desktopSite() {
         current.desktop = !current.desktop;
-        WebSettings settings = current.web.getSettings();
-        String usual = WebSettings.getDefaultUserAgent(this);
-        settings.setUserAgentString(current.desktop ? usual.replaceFirst("\\(Linux; Android[^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile ", " ") : null);
+        current.web.getSettings().setUserAgentString(current.desktop ? desktopAgent() : null);
         current.web.reload();
     }
 
@@ -1457,20 +2277,31 @@ public class MainActivity extends Activity {
                 public void closeAll() {
                     MainActivity.this.show(new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Close all tabs?")
+                            .setMessage("Pinned tabs stay.")
                             .setPositiveButton("Close all", (d, which) -> {
                                 for (Tab tab : new ArrayList<>(tabs)) {
-                                    if (tab != current) MainActivity.this.close(tab);
+                                    if (tab != current && !tab.pinned) MainActivity.this.close(tab);
                                 }
-                                MainActivity.this.close(current);
+                                if (!current.pinned) MainActivity.this.close(current);
                                 hideTabs();
                             })
                             .setNegativeButton("Cancel", null));
                 }
 
                 @Override
+                public void menu(Tab tab) {
+                    tabMenu(tab);
+                }
+
+                @Override
                 public void newTab() {
                     open(HOME);
                     hideTabs();
+                }
+
+                @Override
+                public void newTabChoice() {
+                    MainActivity.this.newTabChoice();
                 }
 
                 @Override
@@ -1498,6 +2329,8 @@ public class MainActivity extends Activity {
             moveTaskToBack(true);
         } else if (fullScreen != null) {
             leaveFullScreen();
+        } else if (immersive) {
+            fillScreen(false);
         } else if (panel != null) {
             closeScreen();
         } else if (switcher != null) {

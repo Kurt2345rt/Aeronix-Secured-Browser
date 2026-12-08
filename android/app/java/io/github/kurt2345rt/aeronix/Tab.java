@@ -23,8 +23,18 @@ final class Tab {
     Bitmap preview;
     boolean previewChanged;
 
+    /** Pinned tabs stay first and are not closed with the others. */
+    boolean pinned;
+    /** The name of the group it is in, or empty. */
+    String group = "";
+    /** When it was last in front, and what it needs to wake again after memory saving. */
+    long seen;
+    android.os.Bundle kept;
+    /** For a window a page opened: that page, until this one shows something. */
+    String opener;
+
     boolean isHome() {
-        return "file:///android_asset/home.html".equals(url);
+        return Home.is(url);
     }
 
     /** The password helper's connection to the page now shown. */
