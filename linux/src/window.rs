@@ -130,7 +130,7 @@ fn bridge() -> UserScript {
     )
 }
 
-/// Takes the tracking parts off a link at the moment you click it.
+/// Takes the tracking parts off a link at the moment you click it, and stops it reporting the click.
 fn link_cleaner() -> UserScript {
     let names = rules::TRACKING.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(",");
     let source = format!(
@@ -138,7 +138,9 @@ fn link_cleaner() -> UserScript {
           const gone = new Set([{names}]);
           const clean = (event) => {{
             const link = event.target.closest && event.target.closest('a[href], area[href]');
-            if (!link || !/^https?:$/.test(link.protocol) || !link.search) return;
+            if (!link) return;
+            link.removeAttribute('ping');
+            if (!/^https?:$/.test(link.protocol) || !link.search) return;
             const address = new URL(link.href);
             const parts = address.search.slice(1).split('&');
             const kept = parts.filter((part) => {{
@@ -436,7 +438,6 @@ impl Window {
         };
         if let Some(settings) = WebViewExt::settings(&view) {
             settings.set_javascript_can_open_windows_automatically(false);
-            settings.set_enable_hyperlink_auditing(false);
             settings.set_enable_developer_extras(false);
         }
 

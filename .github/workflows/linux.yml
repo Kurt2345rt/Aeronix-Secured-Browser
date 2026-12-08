@@ -21,7 +21,7 @@ jobs:
       - name: Install the libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb imagemagick dbus-x11 adwaita-icon-theme
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb imagemagick dbus-x11 adwaita-icon-theme xdotool
 
       # As on a real Ubuntu desktop, whatever this test machine's own setting is.
       - name: Keep Ubuntu's sandbox rule on
@@ -53,6 +53,8 @@ jobs:
           take() {
             aeronix-browser &
             sleep 14
+            # A real click, where there is one to make.
+            if [ -n "$2" ]; then xdotool mousemove $2 click 1; sleep 3; fi
             import -window root "pictures/$1.png"
             kill $!
             wait $! || true
@@ -60,7 +62,7 @@ jobs:
           systemctl --user import-environment DISPLAY XAUTHORITY
           systemctl --user restart xdg-desktop-portal-gtk xdg-desktop-portal || true
           rm -rf ~/.local/share/aeronix-browser
-          take home
+          take menu "1170 65"
           mkdir -p ~/.local/share/aeronix-browser
           echo '{"gaming_mode": true, "gx_panel": "control"}' > ~/.local/share/aeronix-browser/settings.json
           take gaming
