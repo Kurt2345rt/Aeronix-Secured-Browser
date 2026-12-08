@@ -10,7 +10,7 @@ pub const NOTES_MAX: usize = 100_000;
 
 fn defaults() -> Map<String, Value> {
     let Value::Object(map) = json!({
-        "theme": "aeronix", "accent": "#3d7bff", "tab_width": 232, "drawer_width": 372, "default_zoom": 100,
+        "theme": "graphite", "accent": "#3d7bff", "tab_width": 232, "drawer_width": 372, "default_zoom": 100,
         "animations": true, "show_bookmarks_bar": true, "show_home": true, "show_shields_btn": true,
         "show_bookmarks_btn": true, "show_downloads_btn": true, "tab_style": "rounded", "close_button": "hover",
         "url_display": "full", "search": "google", "custom_search": "", "newtab_sites": "shortcuts", "newtab_clock": true,

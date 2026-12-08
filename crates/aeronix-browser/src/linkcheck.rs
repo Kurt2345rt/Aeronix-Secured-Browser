@@ -46,10 +46,31 @@ pub struct Verdict {
     pub level: u8,
     pub reasons: Vec<String>,
     pub host: String,
+    /// What each reason is about, in the same order (for the safety card).
+    pub topics: Vec<Topic>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Topic {
+    /// The dangerous-site lists and look-alike names.
+    Name(u8),
+    /// Where the link really goes.
+    Goes(u8),
+    /// What opens.
+    File(u8),
+    /// How it travels.
+    Wire(u8),
 }
 
 const SHORTENERS: &[&str] = &["bit.ly", "tinyurl.com", "t.ly", "cutt.ly", "is.gd", "rb.gy", "shorturl.at", "rebrand.ly", "ow.ly", "buff.ly", "tiny.cc", "s.id"];
 const PROGRAMS: &[&str] = &["exe", "scr", "bat", "cmd", "com", "msi", "ps1", "vbs", "js", "jar", "lnk", "apk", "hta", "reg", "iso"];
+const SAFETY_WIDTH: f64 = 372.0;
+
+/// How many things follow the "?" of an address.
+fn query_parts(address: &str) -> usize {
+    url::Url::parse(address).ok().and_then(|u| u.query().map(|q| q.split('&').filter(|p| !p.is_empty()).count())).unwrap_or(0)
+}
+
 const DOCUMENTS: &[&str] = &["pdf", "jpg", "jpeg", "png", "gif", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "mp3", "mp4", "zip"];
 
 /// The site a piece of link text claims to be, such as "paypal.com" or "https://paypal.com/x".
@@ -70,50 +91,52 @@ fn named_in(text: &str) -> Option<String> {
 
 /// The signs that need no list.
 fn signs(address: &str, text: &str) -> Verdict {
-    let mut out = Verdict { level: 0, reasons: Vec::new(), host: String::new() };
-    let mut add = |level: u8, reason: String, top: &mut u8| {
+    let mut out = Verdict { level: 0, reasons: Vec::new(), host: String::new(), topics: Vec::new() };
+    let mut add = |topic: Topic, reason: String, top: &mut u8| {
+        let (Topic::Name(level) | Topic::Goes(level) | Topic::File(level) | Topic::Wire(level)) = topic;
         *top = (*top).max(level);
         out.reasons.push(reason);
+        out.topics.push(topic);
     };
     let mut level = 0;
     let Ok(u) = url::Url::parse(address) else { return out };
     if matches!(u.scheme(), "javascript" | "data" | "vbscript") {
-        add(1, "It runs code or carries its own page instead of going to a website.".into(), &mut level);
+        add(Topic::Goes(1), "It runs code or carries its own page instead of going to a website.".into(), &mut level);
         return Verdict { level, ..out };
     }
     let Some(host) = u.host_str().map(str::to_lowercase) else { return out };
     let site = web::registrable(&host);
     if let Some(named) = named_in(text) {
         if web::registrable(&named) != site {
-            add(2, format!("The text says {named}, but the link goes to {host}."), &mut level);
+            add(Topic::Goes(2), format!("The text says {named}, but the link goes to {host}."), &mut level);
         }
     }
     if !u.username().is_empty() || u.password().is_some() {
-        add(2, "It puts a name before an @ to hide where it really goes.".into(), &mut level);
+        add(Topic::Goes(2), "It puts a name before an @ to hide where it really goes.".into(), &mut level);
     }
     let local = aeronix_core::webcheck::is_local_host(&host);
     if !local && host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok() {
-        add(1, "It goes to a bare number address, not a named website.".into(), &mut level);
+        add(Topic::Goes(1), "It goes to a bare number address, not a named website.".into(), &mut level);
     }
     if host.split('.').any(|part| part.starts_with("xn--")) {
-        add(1, "Its name uses special letters that can imitate another site.".into(), &mut level);
+        add(Topic::Goes(1), "Its name uses special letters that can imitate another site.".into(), &mut level);
     }
     if SHORTENERS.iter().any(|s| web::is_within(&host, s)) {
-        add(1, "A short link: you cannot see where it ends up.".into(), &mut level);
+        add(Topic::Goes(1), "A short link: you cannot see where it ends up.".into(), &mut level);
     }
     let file = u.path_segments().and_then(|mut s| s.next_back()).unwrap_or("").to_lowercase();
     let file = file.replace("%20", " ");
     if let Some((stem, ext)) = file.rsplit_once('.') {
         if PROGRAMS.contains(&ext) && ext != "js" {
             if stem.trim_end_matches([' ', '.', '_', '-']).rsplit_once('.').is_some_and(|(_, e)| DOCUMENTS.contains(&e)) {
-                add(2, format!("It is a program (.{ext}) pretending to be a document."), &mut level);
+                add(Topic::File(2), format!("It is a program (.{ext}) pretending to be a document."), &mut level);
             } else {
-                add(1, format!("It downloads a program (.{ext}). Only run ones you trust."), &mut level);
+                add(Topic::File(1), format!("It downloads a program (.{ext}). Only run ones you trust."), &mut level);
             }
         }
     }
     if u.scheme() == "http" && !local {
-        add(0, "Not encrypted (http).".into(), &mut level);
+        add(Topic::Wire(0), "Not encrypted (http).".into(), &mut level);
     }
     Verdict { level, host, ..out }
 }
@@ -125,22 +148,79 @@ pub fn judge(address: &str, text: &str, blocked_in_antivirus: &[String]) -> Verd
         if blocked_in_antivirus.iter().any(|b| web::is_within(&v.host, b)) {
             v.level = 2;
             v.reasons.insert(0, "You blocked this site in Aeronix Antivirus.".into());
+            v.topics.insert(0, Topic::Name(2));
         } else if let Some(threat) = web::classify(&v.host) {
             v.level = v.level.max(threat.level);
             v.reasons.insert(0, threat.reason);
+            v.topics.insert(0, Topic::Name(threat.level));
         }
     }
     v
 }
 
+/// One line of the safety card: 0 fine, 1 careful, 2 bad, 3 just so you know.
+fn line(state: u8, title: &str, text: impl Into<String>) -> Value {
+    json!({"state": state, "title": title, "text": text.into()})
+}
+
+/// The full explanation of a verdict, in plain words. Written by the checks themselves, on this
+/// PC: `visits` is how often the history here has this site, `tags` how many tracking tags it has.
+fn explain(v: &Verdict, address: &str, visits: usize, tags: usize) -> Value {
+    let found = |want: fn(&Topic) -> Option<u8>| -> Option<(u8, String)> {
+        let hits: Vec<(u8, &String)> = v.topics.iter().zip(&v.reasons).filter_map(|(t, r)| want(t).map(|l| (l, r))).collect();
+        let level = hits.iter().map(|h| h.0).max()?;
+        Some((level, hits.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" ")))
+    };
+    let site = web::registrable(&v.host);
+    let web_page = !v.host.is_empty();
+    let mut checks = Vec::new();
+    if web_page {
+        checks.push(match found(|t| if let Topic::Name(l) = t { Some(*l) } else { None }) {
+            Some((level, text)) => line(level, "Danger lists and look-alikes", text),
+            None => line(0, "Danger lists and look-alikes", "Not on our dangerous-site lists, and the name does not copy a well-known brand."),
+        });
+    }
+    checks.push(match found(|t| if let Topic::Goes(l) = t { Some(*l) } else { None }) {
+        Some((level, text)) => line(level, "Where it goes", text),
+        None => line(0, "Where it goes", format!("Straight to {site}, with nothing hiding the address.")),
+    });
+    if web_page {
+        checks.push(match found(|t| if let Topic::File(l) = t { Some(*l) } else { None }) {
+            Some((level, text)) => line(level, "What opens", text),
+            None => line(0, "What opens", "A web page, not a program to run."),
+        });
+        checks.push(if address.starts_with("https:") {
+            line(0, "Connection", "Encrypted. That keeps others from reading it, but does not prove the site is honest.")
+        } else {
+            line(1, "Connection", "Not encrypted: others on the network can read what you send.")
+        });
+        checks.push(match visits {
+            0 => line(3, "Your history", "You have not been to this site on this PC before."),
+            1 => line(0, "Your history", "You have been here once before."),
+            n => line(0, "Your history", format!("You have been here {n} times before.")),
+        });
+    }
+    if tags > 0 {
+        checks.push(line(3, "Tracking", format!("It carries {tags} tracking {} that tell the site where you clicked.", if tags == 1 { "tag" } else { "tags" })));
+    }
+    let first = |level: u8| v.topics.iter().zip(&v.reasons).find(|(Topic::Name(l) | Topic::Goes(l) | Topic::File(l) | Topic::Wire(l), _)| *l == level).map(|(_, r)| r.as_str()).unwrap_or("");
+    let (title, summary) = match v.level {
+        2 => ("Dangerous: do not open", format!("{} Close this link. If you already typed a password there, change it on the real site.", first(2))),
+        1 => ("Be careful", format!("{} Continue only if you were expecting this link and trust who sent it.", first(1))),
+        _ if visits > 0 => ("Looks safe", format!("Nothing suspicious found, and you have used {site} before.")),
+        _ => ("No danger found", "Nothing suspicious found. No check is perfect: a brand new scam site may not be listed yet, so be careful before typing a password.".to_string()),
+    };
+    json!({"level": v.level, "host": v.host, "title": title, "summary": summary, "checks": checks, "url": address, "canOpen": web_page})
+}
+
 impl App {
-    /// `asked`: you highlighted the address or chose "Check link", so show the answer even when
-    /// nothing is wrong. Pointing at a link only speaks up when something is.
+    /// `asked`: you highlighted the address or chose "Check link", so the full safety card opens,
+    /// whatever the answer. Pointing at a link only speaks up, briefly, when something is wrong.
     pub(crate) fn check_link(&mut self, tab: u32, v: &Value) {
         let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
         let asked = v.get("asked").and_then(Value::as_bool).unwrap_or(false);
         let address: String = text("url").chars().take(2000).collect();
-        if tab != self.active || (!asked && !self.settings.b("link_check")) || !matches!(self.mode, Mode::None | Mode::LinkTip) || pages::is_internal(&address) {
+        if tab != self.active || (!asked && !self.settings.b("link_check")) || !(matches!(self.mode, Mode::None | Mode::LinkTip) || (asked && matches!(self.mode, Mode::Safety | Mode::Menu | Mode::Notice))) || pages::is_internal(&address) {
             return;
         }
         let verdict = judge(&address, text("text"), &self.nav.blocked);
@@ -150,11 +230,52 @@ impl App {
         if !self.nav.site_watch.load(Ordering::Relaxed) && !asked {
             return;
         }
-        let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons, "asked": asked});
         let (_, h) = self.size();
-        let height = 52.0 + 36.0 * verdict.reasons.len().max(1) as f64;
+        if asked {
+            let site = web::registrable(&verdict.host);
+            let visits = if site.is_empty() { 0 } else { crate::history::all().iter().filter(|v| web::registrable(&crate::shields::host_of(&v.url)) == site).count() };
+            let tags = query_parts(&address).saturating_sub(query_parts(&crate::tabtools::clean_link(&address)));
+            let o = explain(&verdict, &address, visits, tags);
+            self.safety_url = address;
+            self.search_at = std::time::Instant::now();
+            let (x, y) = self.safety_corner();
+            self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, (h - y - 12.0).min(480.0), format!("showSafety({o})"));
+            return;
+        }
+        let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons});
         let x = self.edge() + self.left_w() + 8.0;
-        self.show_overlay(Mode::LinkTip, x, h - self.edge() - height - 8.0, 380.0, height, format!("showLink({o})"));
+        self.show_overlay(Mode::LinkTip, x, h - self.edge() - 108.0, 380.0, 100.0, format!("showLink({o})"));
+    }
+
+    fn safety_corner(&self) -> (f64, f64) {
+        let (w, _) = self.size();
+        let drawer = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
+        (w - self.edge() - drawer - SAFETY_WIDTH - 12.0, self.edge() + self.page_top() + 8.0)
+    }
+
+    /// The safety card says how tall its words made it.
+    pub(crate) fn fit_safety(&mut self, wanted: f64) {
+        if self.mode != Mode::Safety {
+            return;
+        }
+        let (x, y) = self.safety_corner();
+        let tall = wanted.clamp(160.0, (self.size().1 - y - 12.0).max(160.0));
+        if let Some(o) = &self.overlay {
+            let _ = o.set_bounds(crate::rect(x.max(0.0), y, SAFETY_WIDTH, tall));
+            crate::round_corners(o, SAFETY_WIDTH, tall, crate::CORNER, self.window.scale_factor());
+        }
+    }
+
+    /// "Open" on the safety card. Site Watch still checks the page as it loads.
+    pub(crate) fn open_checked(&mut self, private: bool) {
+        if self.mode != Mode::Safety {
+            return;
+        }
+        let url = std::mem::take(&mut self.safety_url);
+        self.hide_overlay(false);
+        if crate::store::is_web_url(&url) && !pages::is_internal(&url) {
+            self.open_tab(&url, private);
+        }
     }
 
     pub(crate) fn end_link_tip(&mut self) {
@@ -166,7 +287,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::signs;
+    use super::{explain, signs};
 
     fn level(url: &str, text: &str) -> u8 {
         signs(url, text).level
@@ -184,6 +305,21 @@ mod tests {
         ] {
             assert_eq!(level(url, text), 0, "{url}");
         }
+    }
+
+    #[test]
+    fn the_card_explains_the_answer() {
+        let bad = "https://evil.example.net/login";
+        let o = explain(&signs(bad, "paypal.com"), bad, 0, 2);
+        assert_eq!(o["title"], "Dangerous: do not open");
+        assert!(o["summary"].as_str().unwrap().contains("paypal.com"));
+        assert!(o["checks"].as_array().unwrap().iter().any(|c| c["title"] == "Where it goes" && c["state"] == 2));
+        assert!(o["checks"].as_array().unwrap().iter().any(|c| c["title"] == "Tracking"));
+        let good = "https://example.com/";
+        let o = explain(&signs(good, ""), good, 3, 0);
+        assert_eq!((o["title"].as_str(), o["level"].as_u64()), (Some("Looks safe"), Some(0)));
+        let code = "javascript:alert(1)";
+        assert_eq!(explain(&signs(code, ""), code, 0, 0)["canOpen"], false);
     }
 
     #[test]

@@ -15,7 +15,8 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -.3px; }
 .btn:hover { background: var(--hover); }
 .btn.danger { color: #ff7d8c; border-color: #f0475a55; }
 .btn.danger.sure { background: var(--red); color: #fff; }
-.search { position: sticky; top: 0; z-index: 2; padding: 10px 0; background: linear-gradient(var(--bg) 82%, transparent); }
+/* Painted exactly like the page behind it, so no box shows, and rows still pass under it. */
+.search { position: sticky; top: 0; z-index: 2; padding: 10px 0; background: radial-gradient(90% 50% at 50% 0%, var(--accent-soft), transparent 70%) fixed, var(--bg); }
 .box { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 23px; background: var(--panel); border: 1px solid var(--line); }
 .box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .box svg { width: 16px; height: 16px; color: var(--muted); }

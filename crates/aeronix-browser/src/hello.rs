@@ -1,5 +1,5 @@
-//! The Windows Hello lock for saved passwords: your face, finger or PIN before one is filled or
-//! shown, and before the lock itself is changed. Windows draws that question; the browser only
+//! The Windows Hello lock for saved passwords: your face, finger or PIN before they are shown, before
+//! one is filled (if you turn the lock on), and before the lock itself is changed. Windows draws that question; the browser only
 //! hears yes or no. Anything but a clear yes counts as no.
 
 use std::time::{Duration, Instant};
@@ -15,14 +15,15 @@ use windows_future::IAsyncOperation;
 
 use crate::{App, Ev};
 
-/// How long one yes lasts for filling and showing.
+/// How long one yes lasts for filling.
 const OPEN_FOR: Duration = Duration::from_secs(5 * 60);
 
 /// What is waiting for the answer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unlock {
     Fill { tab: u32, origin: String, user: String },
-    Show { origin: String, user: String },
+    /// Seeing the saved sign-ins on the Passwords page of this tab.
+    View { tab: u32 },
     SetLock(bool),
 }
 
@@ -41,9 +42,9 @@ pub struct Lock {
 }
 
 impl Lock {
-    /// Whether this may go ahead without asking. Changing the lock always asks.
+    /// Whether this may go ahead without asking. Seeing the passwords and changing the lock always ask.
     fn allows(&self, what: &Unlock, locked: bool, now: Instant) -> bool {
-        !matches!(what, Unlock::SetLock(_)) && (!locked || self.open_until.is_some_and(|until| now < until))
+        !matches!(what, Unlock::SetLock(_) | Unlock::View { .. }) && (!locked || self.open_until.is_some_and(|until| now < until))
     }
 }
 
@@ -93,7 +94,7 @@ impl App {
         }
         let why = match &what {
             Unlock::Fill { .. } => "Fill your saved password",
-            Unlock::Show { .. } => "Show your saved password",
+            Unlock::View { .. } => "Show your saved passwords",
             Unlock::SetLock(true) => "Lock your saved passwords in Aeronix Browser",
             Unlock::SetLock(false) => "Remove the lock on your saved passwords",
         };
@@ -122,7 +123,7 @@ impl App {
     fn unlocked(&mut self, what: Unlock) {
         match what {
             Unlock::Fill { tab, origin, user } => self.password_put(tab, &origin, &user),
-            Unlock::Show { origin, user } => self.password_reveal(&origin, &user),
+            Unlock::View { tab } => self.password_view(tab),
             Unlock::SetLock(on) => {
                 if self.settings.set_any("password_lock", &json!(on)) {
                     // Turning it on does not leave the passwords open.
@@ -151,13 +152,16 @@ mod tests {
     #[test]
     fn the_lock_asks_when_it_should() {
         let now = Instant::now();
-        let show = Unlock::Show { origin: "https://a.test".into(), user: "me".into() };
+        let show = Unlock::Fill { tab: 1, origin: "https://a.test".into(), user: "me".into() };
         let mut lock = Lock::default();
         assert!(lock.allows(&show, false, now), "no lock, no question");
         assert!(!lock.allows(&show, true, now));
         lock.open_until = Some(now + OPEN_FOR);
         assert!(lock.allows(&show, true, now));
         assert!(!lock.allows(&show, true, now + OPEN_FOR), "it closes again");
+        for locked in [true, false] {
+            assert!(!lock.allows(&Unlock::View { tab: 1 }, locked, now), "seeing them always asks");
+        }
         for on in [true, false] {
             assert!(!lock.allows(&Unlock::SetLock(on), true, now), "changing the lock always asks");
             assert!(!lock.allows(&Unlock::SetLock(on), false, now));

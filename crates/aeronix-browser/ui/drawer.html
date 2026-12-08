@@ -132,13 +132,22 @@ const TITLES = { shields: 'Aeronix Shields', downloads: 'Downloads', bookmarks: 
 const sw = (key, on) => '<div class="sw' + (on ? ' on' : '') + '" data-set="' + key + '"></div>';
 const setting = (key, title, text) => '<div class="row"><div class="t"><b>' + title + '</b><span>' + text + '</span></div>' + sw(key, S.settings[key]) + '</div>';
 
+/* Trusting a site stops blocking on it. Only shown by browsers that offer it. */
+function trustButtons(sh) {
+  if (sh.trust === undefined) return '';
+  const button = (how, label) => '<button class="btn" data-trust="' + how + '">' + label + '</button>';
+  const row = sh.trust === 'always' ? button('no', 'Stop trusting') : sh.trust === 'once' ? button('no', 'Stop trusting') + button('always', 'Always trust') : button('once', 'Trust once') + button('always', 'Always trust');
+  const note = sh.trust === 'once' ? 'Shields come back when you leave this site.' : sh.trust === 'always' ? 'Remembered. Stop any time here or in Settings.' : 'Stops blocking here. "Once" lasts until you leave.';
+  return '<div style="display:flex;gap:8px;margin-top:12px">' + row + '</div><div class="muted" style="margin-top:6px">' + note + ' Dangerous-site warnings stay on.</div>';
+}
 function shields() {
   const sh = S.shields;
   let h = '';
   if (sh.webPage) {
     h += '<div class="card hero"><div class="site"><div class="h">' + esc(sh.host) + '</div>' +
       '<div class="sw' + (sh.on ? ' on' : '') + '" id="siteSw" title="Shields for this site"></div></div>' +
-      '<div style="margin-top:6px">' + (sh.on ? '<span class="chip">' + I.shield.replace('<svg', '<svg style="width:13px;height:13px"') + 'Shields up</span>' : '<span class="chip off">Shields down for this site</span>') + '</div>' +
+      '<div style="margin-top:6px">' + (sh.on ? '<span class="chip">' + I.shield.replace('<svg', '<svg style="width:13px;height:13px"') + 'Shields up</span>' : '<span class="chip off">' + (sh.trust === 'once' ? 'Trusted until you leave' : sh.trust === 'always' ? 'Always trusted' : 'Shields down for this site') + '</span>') + '</div>' +
+      trustButtons(sh) +
       '<div style="margin-top:14px" class="big">' + sh.blocked + '</div><div class="sub">ads, trackers and fingerprinting scripts blocked on this page</div>' +
       (sh.hosts.length ? '<div class="list">' + sh.hosts.map((x) => '<div>' + esc(x) + '</div>').join('') + '</div>' : '') + '</div>';
     h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block redirects on this site</b><span>' + (S.redirectGuard ? 'Nothing leaves this site without asking you' : 'Only advertising redirects are stopped') + '</span></div>' +
@@ -299,6 +308,7 @@ document.addEventListener('click', (e) => {
   let el;
   if ((el = q('[data-set]'))) post({ cmd: 'set', key: el.dataset.set, value: !el.classList.contains('on') });
   else if ((el = q('#siteSw'))) post({ cmd: 'site-shields', value: !el.classList.contains('on') });
+  else if ((el = q('[data-trust]'))) post({ cmd: 'site-trust', value: el.dataset.trust });
   else if ((el = q('#redirSw'))) post({ cmd: 'site-redirects', value: !el.classList.contains('on') });
   else if ((el = q('[data-cmd]'))) post({ cmd: el.dataset.cmd });
   else if ((el = q('[data-list]'))) { if (el.dataset.list !== S.drawer) post({ cmd: 'drawer', name: el.dataset.list }); }

@@ -42,6 +42,11 @@ mod winmodes;
 mod reading;
 mod hello;
 mod privacy;
+mod cast;
+mod closeask;
+mod snap;
+mod perf;
+mod devwarn;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -82,6 +87,15 @@ const EDGE: f64 = 4.0;
 pub enum Ev {
     /// Windows Hello answered.
     Hello(hello::Unlock, hello::Answer),
+    /// Messages from the cast window and the recording view, and news about devices.
+    Cast(String),
+    CastEngine(String),
+    CastNews(cast::News),
+    /// The pointer is on the maximize button, or clicked it (see snap.rs).
+    MaxHover(bool),
+    MaxClick,
+    /// A dragged tab was let go on a new tab page: whether it took it as a site.
+    SiteDrop(u32, (i32, i32), bool),
     Chrome(String),
     Drawer(String),
     Overlay(String),
@@ -196,6 +210,8 @@ struct Tab {
     redirect: String,
     traps: u32,
     trap_script: guard::ScriptSlot,
+    /// The performance mode script, while gaming's performance mode is on.
+    calm_script: guard::ScriptSlot,
     zoom: f64,
     can_back: bool,
     can_fwd: bool,
@@ -248,8 +264,14 @@ enum Mode {
     Notice,
     /// What the link scanner found. It never takes the keyboard.
     LinkTip,
+    /// The full answer about a link you asked about.
+    Safety,
     /// The list of tabs with its search box.
     TabSearch,
+    /// The warning before developer tools open.
+    DevTools,
+    /// "Close the browser?"
+    CloseAsk,
 }
 
 struct App {
@@ -295,7 +317,12 @@ struct App {
     awake: bool,
     /// Where the main menu is, and when a click outside last closed it.
     menu_at: (f64, f64, f64),
-    menu_dismissed: Option<Instant>,
+    menu_dismissed: Option<(&'static str, Instant)>,
+    /// The address the safety card is about.
+    safety_url: String,
+    /// The toolbar button whose menu or panel is open ("" for none).
+    popup: &'static str,
+    cast: cast::Cast,
     /// Gaming mode.
     gx: gaming::Gaming,
     /// The list under the address bar.
@@ -306,6 +333,18 @@ struct App {
     icons_asked: std::collections::HashSet<String>,
     /// Tabs on their way to a new window.
     tearing: HashSet<u32>,
+    /// A link waiting for "you already have this site, save it too?".
+    site_offer: Option<(String, String)>,
+    /// The settings tab that Windows Hello let see the passwords, and since when.
+    pw_view: Option<(u32, Instant)>,
+    /// A user name typed on its own screen: (tab, origin, name, when).
+    pw_user: Option<(u32, String, String, Instant)>,
+    /// What lies over the maximize button so Windows can offer its layouts.
+    snap: snap::Snap,
+    /// Sites trusted "just this once": Shields stay down for them until you leave. Never saved.
+    trusted_once: HashSet<String>,
+    /// The tab being dragged, while the new tab page is shown for it to be dropped on.
+    dragged_from: Option<u32>,
     /// A tab that moved to another window is being closed: leave the keyboard where it is.
     handing_off: bool,
     /// The tab whose video is in its own small window, or 0.
@@ -569,6 +608,8 @@ impl App {
         self.layout_drawer();
         self.layout_side();
         self.raise_peek();
+        self.layout_cast();
+        self.snap.raise();
         if self.drawer_shown() {
             if let Some(d) = &self.drawer {
                 bring_to_front(d);
@@ -835,8 +876,10 @@ impl App {
         guard::watch_frame_links(&core, id, self.nav.clone());
         let net = limits::TabNet::watch(&core, self.gx.received.clone());
         self.gx.downloads.watch(&core, id);
+        let calm_script = guard::ScriptSlot::default();
+        perf::apply(&view, &core, &calm_script, self.perf_wanted());
         let trap_script = guard::ScriptSlot::default();
-        guard::set_script(&core, &trap_script, guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), &self.settings.shields_off));
+        guard::set_script(&core, &trap_script, guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), &self.off_sites()));
         // A page's own request is checked like any other; ours is marked as ours.
         match opener {
             Some(from) => self.nav.tabs.opened_by(id, from, url),
@@ -847,7 +890,7 @@ impl App {
             let _ = view.zoom(zoom);
         }
         let _ = view.set_visible(false);
-        Some(Tab { id, view, title: String::new(), url: url.into(), private, loading: true, pinned: false, group: 0, muted: false, asleep: false, used: Instant::now(), net, stats, redirects: 0, redirect: String::new(), traps: 0, trap_script, zoom, can_back: false, can_fwd: false, noted: (String::new(), String::new(), Instant::now()) })
+        Some(Tab { id, view, title: String::new(), url: url.into(), private, loading: true, pinned: false, group: 0, muted: false, asleep: false, used: Instant::now(), net, stats, redirects: 0, redirect: String::new(), traps: 0, trap_script, calm_script, zoom, can_back: false, can_fwd: false, noted: (String::new(), String::new(), Instant::now()) })
     }
 
     fn select(&mut self, id: u32) {
@@ -1251,6 +1294,7 @@ impl App {
 
     fn handle_key(&mut self, key: &str) {
         match key {
+            "devtools" => self.ask_devtools(),
             "newtab" => self.open_tab(NEWTAB, false),
             "newprivate" => self.open_window(true),
             "newwindow" => self.open_window(false),
@@ -1277,7 +1321,11 @@ impl App {
                 }
             }
             "bookmark" => self.toggle_bookmark(),
-            "tabsearch" => self.tab_search(),
+            "tabsearch" => {
+                if self.button_opens("tabsearch") {
+                    self.tab_search();
+                }
+            }
             "downloads" => self.set_drawer(Some("downloads".into())),
             "find" => self.open_find(),
             "settings" => self.open_settings(""),
@@ -1353,6 +1401,7 @@ impl App {
         self.ensure_column();
         let s = &self.settings;
         BLOCK_POPUPS.store(s.b("block_popups"), Ordering::Relaxed);
+        devwarn::set_warning(s.b("devtools_warning"));
         if s.s("newtab_sites") != "recent" && !self.recent.is_empty() {
             self.recent.clear();
             store::save_recent(&[]);
@@ -1368,10 +1417,10 @@ impl App {
         self.nav.block_location.store(s.b("block_location"), Ordering::Relaxed);
         self.nav.block_notifications.store(s.b("block_notifications"), Ordering::Relaxed);
         *self.nav.download_dir.write().unwrap() = s.s("download_dir").to_string();
-        *self.shared.site_off.write().unwrap() = s.shields_off.iter().cloned().collect();
+        *self.shared.site_off.write().unwrap() = self.off_sites().into_iter().collect();
         self.shared.set_guard(s);
         for t in self.tabs.iter().chain(self.side_apps()) {
-            guard::set_script(&t.view.webview(), &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), &s.shields_off));
+            guard::set_script(&t.view.webview(), &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), &self.off_sites()));
         }
         let swipe = s.b("swipe_nav");
         for t in self.tabs.iter().chain(self.side_apps()) {
@@ -1543,6 +1592,7 @@ impl App {
         let y = y.min(wh - h - 4.0).max(0.0);
         self.forget_suggestions();
         self.mode = mode;
+        self.popup = "";
         let Some(o) = &self.overlay else { return };
         let _ = o.set_bounds(rect(x, y, w, h));
         round_corners(o, w, h, if mode == Mode::Splash { 0.0 } else { CORNER }, self.window.scale_factor());
@@ -1561,6 +1611,7 @@ impl App {
     fn hide_overlay(&mut self, refocus: bool) {
         self.forget_suggestions();
         self.mode = Mode::None;
+        self.popup = "";
         self.app_menu_open = false;
         if let Some(o) = &self.overlay {
             let _ = o.set_visible(false);
@@ -1590,16 +1641,35 @@ impl App {
     fn dismiss_menu(&mut self) {
         self.left_app();
         self.end_card();
-        if self.mode == Mode::TabSearch && self.search_at.elapsed().as_millis() > 400 {
-            self.hide_overlay(false);
-        }
-        if self.mode != Mode::Menu {
+        self.dismiss_cast();
+        // Showing tab search moves the keyboard, which must not count as leaving it.
+        let search = matches!(self.mode, Mode::TabSearch | Mode::Safety) && self.search_at.elapsed().as_millis() > 400;
+        if !search && self.mode != Mode::Menu {
             return;
         }
-        if self.app_menu_open {
-            self.menu_dismissed = Some(Instant::now());
+        let opener = if self.app_menu_open { "appmenu" } else { self.popup };
+        if !opener.is_empty() {
+            self.menu_dismissed = Some((opener, Instant::now()));
         }
         self.hide_overlay(false);
+    }
+
+    /// A button that opens a menu or panel was pressed. False when this press closes it instead:
+    /// pressing has usually closed it already, and the click must not bring it straight back.
+    fn button_opens(&mut self, name: &str) -> bool {
+        let just_closed = self.menu_dismissed.take().is_some_and(|(n, t)| n == name && t.elapsed() < Duration::from_millis(600));
+        if self.popup == name {
+            self.hide_overlay(true);
+            return false;
+        }
+        !just_closed
+    }
+
+    /// Remembers which button the menu now open belongs to.
+    fn opened(&mut self, name: &'static str) {
+        if self.mode != Mode::None {
+            self.popup = name;
+        }
     }
 
     fn open_find(&mut self) {
@@ -1698,6 +1768,7 @@ impl App {
         let items = vec![
             item("tab-new", "", "New tab", "Ctrl+T"),
             item("tab-newprivate", "", "New private tab", ""),
+            item("win-private", "", "New private window", "Ctrl+Shift+N"),
             sep(),
             item_x("tab-reopen", "", "Reopen closed tab", "Ctrl+Shift+T", false, self.closed.is_empty()),
             item("tab-search", "", "Search tabs", "Ctrl+Shift+A"),
@@ -1707,7 +1778,7 @@ impl App {
             item("win-focus", "", if self.modes.focus { "Leave focus mode" } else { "Focus mode" }, "Ctrl+Shift+F"),
             item("win-name", "", "Name window...", ""),
             sep(),
-            item("win-cast", "", "Cast screen to a TV...", ""),
+            item("win-cast", "", "Cast to a TV or phone...", ""),
             item("win-tasks", "", "Task manager", ""),
             item("win-min", "", "Minimize", ""),
             item("win-max", "", if self.window.is_maximized() { "Restore window" } else { "Maximize" }, ""),
@@ -1755,7 +1826,7 @@ impl App {
                 self.ask_window_name();
                 return;
             }
-            "win-cast" => pagemenu::cast(),
+            "win-cast" => self.open_cast(),
             "win-tasks" => self.task_manager(),
             "win-min" => self.window.set_minimized(true),
             "win-max" => {
@@ -1931,6 +2002,7 @@ impl App {
             "key" => self.handle_key(&s("key")),
             "gaming" => self.toggle_gaming(),
             "gaming-side" => self.toggle_side_panel(),
+            "cast" if !from_drawer => self.toggle_cast(),
             // window controls (the browser has no system title bar)
             "drag" => {
                 let _ = self.window.drag_window();
@@ -1940,11 +2012,26 @@ impl App {
                 let m = self.window.is_maximized();
                 self.window.set_maximized(!m);
             }
-            "winclose" => self.quit(),
+            "winclose" => self.ask_close(),
+            // Where the toolbar drew the maximize button.
+            "maxrect" if !from_drawer => {
+                let (scale, e) = (self.window.scale_factor(), self.edge());
+                let px = |v: f64| (v * scale).round() as i32;
+                let at = (f("w") > 0.0 && !self.fullscreen).then(|| (px(e + f("x")), px(e + f("y")), px(f("w")), px(f("h"))));
+                self.snap.place(at);
+            }
             "move" => self.drop_tab(id, f("before") as u32, f("group") as u32),
             "group-fold" => self.fold_group(id),
             "tear" => self.tear_off(id),
-            "ghost" if !from_drawer => self.drag_ghost(id, &s("on")),
+            "ghost" if !from_drawer => {
+                let news = s("on");
+                self.drag_ghost(id, &news);
+                if news == "out" {
+                    self.offer_add_site(id, f("was") as u32);
+                } else {
+                    self.end_add_site(id);
+                }
+            }
             "bm-move" => {
                 let (from, to) = (f("from") as usize, f("to") as usize);
                 if from < self.settings.bookmarks.len() && to < self.settings.bookmarks.len() && from != to {
@@ -1967,13 +2054,23 @@ impl App {
                     "strip" if !from_drawer => self.strip_menu(x, y),
                     "bookmark" => self.bookmark_menu(&s("url"), ox, oy),
                     "bookmarkbar" => self.bar_menu(ox, oy),
-                    "star" if !from_drawer => self.star_menu(ox, oy),
-                    "redirect" if !from_drawer => self.redirect_menu(ox, oy),
+                    "star" if !from_drawer => {
+                        if self.button_opens("star") {
+                            self.star_menu(ox, oy);
+                            self.opened("star");
+                        }
+                    }
+                    "redirect" if !from_drawer => {
+                        if self.button_opens("redirect") {
+                            self.redirect_menu(ox, oy);
+                            self.opened("redirect");
+                        }
+                    }
                     // A press on the button while the menu is open closes it instead of reopening it.
                     "appmenu" if !from_drawer => {
                         if self.app_menu_open {
                             self.hide_overlay(true);
-                        } else if self.menu_dismissed.take().is_none_or(|t| t.elapsed() > Duration::from_millis(350)) {
+                        } else if self.button_opens("appmenu") {
                             self.app_menu("");
                         }
                     }
@@ -1991,22 +2088,9 @@ impl App {
             "drawer-width-done" if from_drawer => self.settings.save(),
             "site-shields" if from_drawer => {
                 let on = v.get("value").and_then(Value::as_bool).unwrap_or(true);
-                let Some(t) = self.active_tab() else { return };
-                let host = shields::host_of(&t.url);
-                if host.is_empty() {
-                    return;
-                }
-                self.settings.shields_off.retain(|h| *h != host);
-                if !on {
-                    self.settings.shields_off.push(host);
-                }
-                self.apply_settings();
-                if let Some(t) = self.active_tab() {
-                    t.stats.blocked.store(0, Ordering::Relaxed);
-                    t.stats.blocked_hosts.write().unwrap().clear();
-                    let _ = t.view.reload();
-                }
+                self.trust_site(self.active, if on { "no" } else { "always" });
             }
+            "site-trust" if from_drawer => self.trust_site(self.active, &s("value")),
             "site-redirects" if from_drawer => self.set_site_redirects(v.get("value").and_then(Value::as_bool).unwrap_or(true)),
             "clear-data" if from_drawer => {
                 self.clear_browsing_data();
@@ -2074,8 +2158,17 @@ impl App {
             "peek" if !from_drawer => self.set_peek(v.get("on").and_then(Value::as_bool).unwrap_or(false)),
             "focus-leave" if !from_drawer => self.set_focus_mode(false),
             "win-name" if !from_drawer => self.ask_window_name(),
-            "passwords" => self.password_menu(self.edge() + f("x"), self.edge() + f("y")),
-            "tabsearch" => self.tab_search(),
+            "passwords" => {
+                if self.button_opens("passwords") {
+                    self.password_menu(self.edge() + f("x"), self.edge() + f("y"));
+                    self.opened("passwords");
+                }
+            }
+            "tabsearch" => {
+                if self.button_opens("tabsearch") {
+                    self.tab_search();
+                }
+            }
             _ => {}
         }
     }
@@ -2122,7 +2215,12 @@ impl App {
             "find" => self.run_find(&s("text"), b("back"), b("fresh"), b("case")),
             "pw-save" | "pw-never" if self.mode == Mode::Notice => self.password_answer(&s("cmd")),
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
+            "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
+            "safety-height" => self.fit_safety(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
+            "devtools-ok" => self.accept_devtools(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
+            "close-ok" => self.close_confirmed(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
+            "safety-open" => self.open_checked(v.get("private").and_then(Value::as_bool).unwrap_or(false)),
             "tab-pick" if self.mode == Mode::TabSearch => self.tab_search_pick(&v),
             "prompt-ok" => {
                 let (orig, title, url) = (s("orig"), s("title"), s("url"));
@@ -2162,8 +2260,9 @@ impl App {
             return;
         }
         match cmd.as_str() {
-            // These four may come from any page. Each is checked where it is handled.
+            // These may come from any page. Each is checked where it is handled.
             "pw-offer" => self.password_typed(id, page, &v),
+            "pw-user" => self.password_name(id, page, &v),
             "link-check" => self.check_link(id, &v),
             "link-leave" => self.end_link_tip(),
             "page-ready" => self.page_ready(id, page, &v),
@@ -2285,6 +2384,9 @@ impl App {
                 self.card_memory();
                 self.push_side();
             }
+            Ev::Cast(msg) => self.on_cast(&msg),
+            Ev::CastEngine(msg) => self.on_cast_engine(&msg),
+            Ev::CastNews(news) => self.cast_news(news),
             Ev::ClickedAway => self.dismiss_menu(),
             Ev::PageFocused(id) => {
                 self.split_focused(id);
@@ -2380,6 +2482,9 @@ impl App {
             Ev::Torn(id, to) => self.torn_off(id, to),
             Ev::PopOut(id, what) => self.popped_out(id, &what),
             Ev::PageMenu(id, action, arg) => self.page_menu(id, action, &arg),
+            Ev::SiteDrop(id, at, taken) => self.site_dropped(id, at, taken),
+            Ev::MaxHover(on) => self.strip_script(&format!("window.maxHover && maxHover({on})")),
+            Ev::MaxClick => self.on_chrome(r#"{"cmd":"maximize"}"#, false),
             Ev::Extensions(tab, list) => self.tab_script(tab, &format!("window.extList && extList({list})")),
             Ev::Weather(key, value) => self.weather_arrived(key, value),
             Ev::News(key, value) => self.news_arrived(key, value),
@@ -2524,7 +2629,7 @@ impl App {
                 "got": d.progress.got, "total": d.progress.total, "speed": d.progress.speed.round(), "paused": d.progress.paused,
             })).collect::<Vec<_>>(),
             "shields": {
-                "host": host, "webPage": web_page, "on": self.settings.shields_on(&host) && self.settings.b("block_ads"),
+                "host": host, "webPage": web_page, "on": self.shields_up(&host) && self.settings.b("block_ads"), "trust": self.trust_of(&host),
                 "blocked": active.map(|t| t.stats.blocked.load(Ordering::Relaxed)).unwrap_or(0),
                 "hosts": blocked_hosts,
                 "total": self.shared.total_blocked.load(Ordering::Relaxed),
@@ -2540,7 +2645,7 @@ impl App {
             "version": env!("CARGO_PKG_VERSION"),
             // The shared screens show Windows-only options only when this is set.
             "win": true,
-            "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name,
+            "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name, "casting": self.casting(),
             "gaming": self.gaming_on(), "gxPanel": self.side_panel_open(),
             "tabCap": self.tab_cap().map(|(cap, _)| cap), "tabFull": !self.room_for_tab(),
         })
@@ -2688,6 +2793,7 @@ fn main() {
     let home = settings.home_url();
     let extensions_on = settings.b("extensions_on");
     history::forget_older(settings.s("history_keep"));
+    let snap = snap::Snap::new(hwnd_of(&window), proxy.clone());
     let mut app = App {
         window,
         ctx,
@@ -2728,11 +2834,20 @@ fn main() {
         awake: true,
         menu_at: (0.0, 0.0, 0.0),
         menu_dismissed: None,
+        popup: "",
+        safety_url: String::new(),
+        cast: Default::default(),
         gx: Default::default(),
         sugg: Default::default(),
         restoring: false,
         icons_asked: Default::default(),
         tearing: HashSet::new(),
+        site_offer: None,
+        pw_view: None,
+        pw_user: None,
+        snap,
+        trusted_once: HashSet::new(),
+        dragged_from: None,
         handing_off: false,
         popped: 0,
         card: None,
@@ -2836,11 +2951,12 @@ fn main() {
                             app.set_drawer(Some(d));
                         }
                     }
+                    app.end_visits();
                     next_tick = Instant::now() + Duration::from_millis(250);
                 }
             }
             Event::WindowEvent { event: WindowEvent::Focused(true), .. } => app.sync_from_disk(),
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.quit(),
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.ask_close(),
             Event::WindowEvent { event: WindowEvent::CursorMoved { position, .. }, .. } => app.pointer_moved(position),
             Event::WindowEvent { event: WindowEvent::MouseInput { state, button, .. }, .. } => app.pointer_button(state, button),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
@@ -2854,10 +2970,12 @@ fn main() {
         // Stepped on every loop turn: mouse and page events keep arriving while the panel slides,
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
-        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() {
+        let tucking = app.tuck();
+        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || tucking {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
                 app.step_side();
+                app.step_tuck();
                 last_frame = Instant::now();
             }
             wake = wake.min(last_frame + Duration::from_millis(8));

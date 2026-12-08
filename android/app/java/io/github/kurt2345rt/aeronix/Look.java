@@ -37,7 +37,7 @@ final class Look {
     static final int RED = Color.rgb(240, 71, 90);
 
     /** Theme keys and names; the light theme of the PC is not offered, as the phone's icons are white. */
-    static final String[][] THEMES = {{"dark", "Aeronix dark"}, {"midnight", "Midnight"}, {"graphite", "Graphite"}};
+    static final String[][] THEMES = {{"dark", "Aeronix Blue"}, {"midnight", "Midnight"}, {"graphite", "Aeronix Graphite"}};
     static final String[][] ACCENTS = {{"#3d7bff", "Blue"}, {"#8b5cf6", "Purple"}, {"#e5484d", "Red"}, {"#f76b15", "Orange"}, {"#12a594", "Teal"}, {"#e93d82", "Pink"}};
     private static String css = "";
 

@@ -192,7 +192,7 @@ final class Screens {
         general.addView(Look.row(app, R.drawable.ic_check, "Make default browser", null, null, app::makeDefault));
 
         LinearLayout look = group(app, screen, "Appearance");
-        look.addView(Look.row(app, R.drawable.ic_eye_off, "Theme", null, nameIn(Look.THEMES, app.store.text("theme", "dark")), () -> chooseLook(app, "theme", Look.THEMES, "dark")));
+        look.addView(Look.row(app, R.drawable.ic_eye_off, "Theme", null, nameIn(Look.THEMES, app.store.text("theme", "graphite")), () -> chooseLook(app, "theme", Look.THEMES, "graphite")));
         look.addView(Look.row(app, R.drawable.ic_star, "Accent colour", null, nameIn(Look.ACCENTS, app.store.text("accent", "#3d7bff")), () -> chooseLook(app, "accent", Look.ACCENTS, "#3d7bff")));
         look.addView(Look.row(app, R.drawable.ic_text, "Page text size", null, app.store.text("textZoom", "100") + "%", () -> chooseTextSize(app, again)));
         look.addView(setting(app, R.drawable.ic_eye_off, "darkSites", "Dark mode for websites", "Darkens pages that have no dark look of their own"));
@@ -232,7 +232,7 @@ final class Screens {
         data.addView(Look.row(app, R.drawable.ic_trash, "Clear browsing data", "History, cookies, site data and cache", null, app::clearData));
 
         LinearLayout about = group(app, screen, "About");
-        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 1.6.0", null, null));
+        about.addView(Look.row(app, R.drawable.ic_info, "Aeronix Browser for Android", "Version 1.6.1", null, null));
         about.addView(Look.row(app, R.drawable.ic_link, "Source code and updates", "github.com/Kurt2345rt", null, () -> {
             app.closeScreen();
             app.go("https://github.com/Kurt2345rt/Aeronix-Secured-Browser");

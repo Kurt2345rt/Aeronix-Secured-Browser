@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
         lock = new LockState(this, store.on("lock"));
         boolean locked = lock.isOn() && AppLock.possible(this) && lock.expired();
         icons = new Icons(getFilesDir(), isPrivate());
-        Look.theme(store.text("theme", "dark"), store.text("accent", "#3d7bff"));
+        Look.theme(store.text("theme", "graphite"), store.text("accent", "#3d7bff"));
         home = new Home(this, store, icons, isPrivate());
         HOME = home.address();
         previews = new Previews(getCacheDir());

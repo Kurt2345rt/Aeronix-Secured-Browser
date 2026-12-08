@@ -7,12 +7,13 @@
 //!   their own origin, which is taken from the browser and never from the page's message.
 //! * The file is encrypted by Windows for your account (DPAPI). Another account, or a copy of the
 //!   file on another PC, cannot read it. A program already running as you could, as in any browser.
-//! * The settings page is never sent a password; "Show" opens a Windows message box.
+//! * The Passwords page lists sites and names only after Windows Hello says yes, is sent one password
+//!   at a time when you press Show, and locks again when you leave it or after five minutes.
 //! * Private tabs never offer to save.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
 use windows::core::PCWSTR;
@@ -20,7 +21,7 @@ use windows::Win32::Foundation::{LocalFree, HLOCAL};
 use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
 use crate::hello::Unlock;
-use crate::{item, pages, sep, App, Mode};
+use crate::{item, pages, sep, App, Mode, SETTINGS};
 
 /// Added to the top frame of every page. It speaks only when you yourself press Enter or click a
 /// button in a form with a filled password box.
@@ -28,9 +29,15 @@ pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
   const shown = (e) => e.getClientRects().length > 0;
+  const isName = (i) => /^(text|email|tel)$/.test(i.type) && i.value && (i.type === 'email' || /username|email/.test(i.autocomplete) || /user|e-?mail|login|identifier/i.test(i.name + ' ' + i.id));
   const offer = (scope) => {
     const filled = [...(scope || document).querySelectorAll('input[type=password]')].filter((p) => p.value && shown(p));
-    if (!filled.length) return;
+    if (!filled.length) {
+      // Sites that ask for the name first and the password on the next screen.
+      const name = [...(scope || document).querySelectorAll('input')].find((i) => shown(i) && isName(i));
+      if (name && name.value.length <= 200) try { window.ipc.postMessage(JSON.stringify({ cmd: 'pw-user', user: name.value })); } catch (error) {}
+      return;
+    }
     const pass = filled[filled.length - 1].value;
     const all = [...(filled[0].form || document).querySelectorAll('input')];
     let user = '';
@@ -41,7 +48,7 @@ pub const SCRIPT: &str = r#"
     try { window.ipc.postMessage(JSON.stringify({ cmd: 'pw-offer', user, pass })); } catch (error) {}
   };
   addEventListener('submit', (e) => { if (e.isTrusted) offer(e.target); }, true);
-  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && e.target && e.target.type === 'password') offer(e.target.form); }, true);
+  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && e.target && (e.target.type === 'password' || (e.target.tagName === 'INPUT' && isName(e.target)))) offer(e.target.form); }, true);
   addEventListener('click', (e) => {
     const button = e.isTrusted && e.target.closest && e.target.closest('button, input[type=submit], input[type=button], [role=button]');
     if (button) offer(button.form);
@@ -181,6 +188,34 @@ fn fill_script(l: &Login) -> String {
     )
 }
 
+/// How long the Passwords page stays open after Windows Hello said yes.
+const VIEW_FOR: Duration = Duration::from_secs(5 * 60);
+
+fn host(origin: &str) -> &str {
+    origin.split("://").nth(1).unwrap_or(origin)
+}
+
+/// The other sites saved with this same password.
+fn elsewhere(logins: &[Login], origin: &str, pass: &str) -> Vec<String> {
+    let mut sites: Vec<String> = Vec::new();
+    for l in logins.iter().filter(|l| l.pass == pass && l.origin != origin) {
+        let site = host(&l.origin).to_string();
+        if !sites.contains(&site) {
+            sites.push(site);
+        }
+    }
+    sites
+}
+
+/// "a.com", or "a.com and 2 more".
+fn named(sites: &[String]) -> String {
+    match sites {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, rest @ ..] => format!("{one} and {} more", rest.len()),
+    }
+}
+
 /// Easy to guess: short, one kind of character without being long, or one everybody tries.
 fn weak(password: &str) -> bool {
     const COMMON: &[&str] = &["password", "password1", "password123", "12345678", "123456789", "1234567890", "qwerty123", "iloveyou", "11111111", "abc12345", "admin123", "letmein1", "welcome1"];
@@ -204,23 +239,57 @@ impl App {
         let Some(private) = self.tab_index(tab).map(|i| self.tabs[i].private) else { return };
         let Some(origin) = origin_of(page) else { return };
         let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let login = Login { origin, user: text("user"), pass: text("pass") };
-        if private || login.pass.is_empty() || self.pw_offer.as_ref() == Some(&login) {
+        let mut login = Login { origin, user: text("user"), pass: text("pass") };
+        if private || login.pass.is_empty() {
             return;
+        }
+        // The name typed on the screen before.
+        if login.user.is_empty() {
+            if let Some((t, o, user, at)) = &self.pw_user {
+                if *t == tab && *o == login.origin && at.elapsed() < VIEW_FOR {
+                    login.user = user.clone();
+                }
+            }
         }
         let Some(vault) = load() else { return };
-        if vault.never.contains(&login.origin) || vault.logins.contains(&login) {
+        // No name at all, as on a "change password" form: with one account here, it is that one.
+        if login.user.is_empty() {
+            let here: Vec<&Login> = vault.logins.iter().filter(|l| l.origin == login.origin).collect();
+            if let [only] = here.as_slice() {
+                login.user = only.user.clone();
+            }
+        }
+        if self.pw_offer.as_ref() == Some(&login) || vault.never.contains(&login.origin) || vault.logins.contains(&login) {
             return;
         }
-        let update = vault.logins.iter().any(|l| l.origin == login.origin && l.user == login.user);
-        let host = login.origin.split("://").nth(1).unwrap_or("").to_string();
+        let old = vault.logins.iter().find(|l| l.origin == login.origin && l.user == login.user);
+        let site = host(&login.origin).to_string();
         let who = if login.user.is_empty() { String::new() } else { format!(" for {}", login.user) };
+        let (title, text) = match old {
+            Some(old) => {
+                let others = elsewhere(&vault.logins, &login.origin, &old.pass);
+                let also = if others.is_empty() { String::new() } else { format!(" The old one is also saved for {}: change it there too.", named(&others)) };
+                ("Update password?", format!("{site}{who} has a new password.{also}"))
+            }
+            None => {
+                let others = elsewhere(&vault.logins, &login.origin, &login.pass);
+                let also = if others.is_empty() { " It is encrypted on this PC.".to_string() } else { format!(" You already use this password on {}.", named(&others)) };
+                ("Save password?", format!("{site}{who}.{also}"))
+            }
+        };
+        let update = old.is_some();
         self.pw_offer = Some(login);
-        self.ask_bar(
-            if update { "Update password?" } else { "Save password?" },
-            &format!("{host}{who}. It is encrypted on this PC and only filled when you click the key."),
-            &[("pw-save", if update { "Update" } else { "Save" }), ("pw-never", "Never here"), ("close", "Not now")],
-        );
+        let buttons: &[(&str, &str)] = if update { &[("pw-save", "Update"), ("close", "Keep old one")] } else { &[("pw-save", "Save"), ("pw-never", "Never here"), ("close", "Not now")] };
+        self.ask_bar(title, &text, buttons);
+    }
+
+    /// A user name sent without a password: kept in memory for the password screen that follows.
+    pub(crate) fn password_name(&mut self, tab: u32, page: &str, v: &Value) {
+        let Some(origin) = origin_of(page) else { return };
+        let user = v.get("user").and_then(Value::as_str).unwrap_or("");
+        if self.settings.b("save_passwords") && !user.is_empty() && user.len() <= 200 {
+            self.pw_user = Some((tab, origin, user.to_string(), Instant::now()));
+        }
     }
 
     /// The answer to "Save password?".
@@ -270,22 +339,45 @@ impl App {
         }
     }
 
-    /// Shows one password, in a Windows box, outside every web view.
-    pub(crate) fn password_reveal(&mut self, origin: &str, user: &str) {
-        if let Some(l) = load().unwrap_or_default().logins.iter().find(|l| l.origin == origin && l.user == user) {
-            if crate::ask(&format!("Show the password for {}?\n\nMake sure nobody is looking at your screen.", l.origin)) {
-                crate::message_box(&format!("{}\n{}\n\nPassword: {}", l.origin, l.user, l.pass));
-            }
+    fn passwords_open(&self, tab: u32) -> bool {
+        self.pw_view.is_some_and(|(t, since)| t == tab && since.elapsed() < VIEW_FOR)
+    }
+
+    /// Windows Hello said yes: the Passwords page of that tab may see the list.
+    pub(crate) fn password_view(&mut self, tab: u32) {
+        self.pw_view = Some((tab, Instant::now()));
+        self.password_list(tab);
+    }
+
+    /// Hands something to the settings page, and only to it.
+    fn to_passwords_page(&self, tab: u32, call: String) {
+        if self.tab_index(tab).is_some_and(|i| self.tabs[i].url.starts_with(SETTINGS)) {
+            self.tab_script(tab, &format!("if(location.hostname==='aeronix.settings'){{{call}}}"));
         }
     }
 
-    /// Commands from the settings page. It gets sites and names, never a password.
+    fn password_list(&mut self, tab: u32) {
+        let Some(vault) = load() else { return };
+        let open = self.passwords_open(tab);
+        let logins: Vec<Value> = if open {
+            vault.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user, "also": elsewhere(&vault.logins, &l.origin, &l.pass)})).collect()
+        } else {
+            Vec::new()
+        };
+        let list = json!({"locked": !open, "count": vault.logins.len(), "logins": logins, "never": vault.never});
+        self.to_passwords_page(tab, format!("window.pwList && pwList({list})"));
+    }
+
+    /// Commands from the settings page.
     pub(crate) fn password_settings(&mut self, tab: u32, cmd: &str, v: &Value) {
         let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let (origin, user) = (text("origin"), text("user"));
-        if cmd == "pw-show" {
-            self.unlock_then(Unlock::Show { origin, user });
+        if cmd == "pw-unlock" {
+            self.unlock_then(Unlock::View { tab });
             return;
+        }
+        if cmd == "pw-lock" {
+            self.pw_view = None;
         }
         let Some(mut vault) = load() else { return };
         if cmd == "pw-health" {
@@ -295,22 +387,24 @@ impl App {
             return;
         }
         match cmd {
-            "pw-delete" => vault.logins.retain(|l| !(l.origin == origin && l.user == user)),
+            "pw-show" if self.passwords_open(tab) => {
+                if let Some(l) = vault.logins.iter().find(|l| l.origin == origin && l.user == user) {
+                    let shown = json!({"origin": l.origin, "user": l.user, "pass": l.pass});
+                    self.to_passwords_page(tab, format!("window.pwShown && pwShown({shown})"));
+                }
+                return;
+            }
+            "pw-delete" if self.passwords_open(tab) => vault.logins.retain(|l| !(l.origin == origin && l.user == user)),
             "pw-allow" => vault.never.retain(|n| *n != origin),
             _ => {}
         }
-        if cmd != "pw-list" {
+        if matches!(cmd, "pw-delete" | "pw-allow") {
             save(&vault);
             self.last_state.clear();
             self.push_state();
         }
-        let list = json!({
-            "logins": vault.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user})).collect::<Vec<_>>(),
-            "never": vault.never,
-        });
-        self.tab_script(tab, &format!("window.pwList && pwList({list})"));
+        self.password_list(tab);
     }
-
     /// A small question in the corner. It never takes the keyboard from the page.
     pub(crate) fn ask_bar(&mut self, title: &str, text: &str, buttons: &[(&str, &str)]) {
         let (w, _) = self.size();
@@ -366,6 +460,10 @@ mod tests {
 
     #[test]
     fn filling_checks_the_origin_and_quotes_the_password() {
+        let l = |origin: &str, pass: &str| Login { origin: origin.into(), user: "me".into(), pass: pass.into() };
+        let all = [l("https://a.test", "same"), l("https://b.test", "same"), l("https://c.test", "same"), l("https://d.test", "other")];
+        assert_eq!(elsewhere(&all, "https://a.test", "same"), ["b.test", "c.test"]);
+        assert_eq!(named(&elsewhere(&all, "https://a.test", "same")), "b.test and 1 more");
         let js = fill_script(&Login { origin: "https://a.test".into(), user: "</script>".into(), pass: "x');alert(1);//".into() });
         assert!(js.starts_with("(()=>{if(location.origin!==\"https://a.test\")return;"));
         assert!(js.contains(r#""x');alert(1);//""#));

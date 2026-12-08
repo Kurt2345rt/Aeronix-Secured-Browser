@@ -129,6 +129,8 @@ mark { background: var(--accent-soft); color: var(--accent-2); border-radius: 3p
   main { padding: 18px 16px 60px 6px; }
   .themes { grid-template-columns: 1fr 1fr; }
 }
+.row .t span.secret { font-family: Consolas, monospace; letter-spacing: .5px; color: var(--text); user-select: text; overflow-wrap: anywhere; }
+.row .t span.also { color: #ffb547; }
 </style></head>
 <body>
 <nav id="nav"></nav>
@@ -173,7 +175,7 @@ const GX_APPS = [
   ['Messaging', [['messenger', 'Messenger'], ['whatsapp', 'WhatsApp'], ['discord', 'Discord'], ['telegram', 'Telegram']]],
   ['Social and media', [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X'], ['twitch', 'Twitch'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['reddit', 'Reddit'], ['steam', 'Steam']]],
 ];
-const THEMES = [['aeronix', 'Aeronix', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['graphite', 'Graphite', '#16171a', '#232529', '#22c5eb'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
+const THEMES = [['aeronix', 'Aeronix Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['graphite', 'Aeronix Graphite', '#16171a', '#232529', '#22c5eb'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
 const ACCENTS = ['#3d7bff', '#22c5eb', '#19c98f', '#8b6cff', '#f0475a', '#f5a524', '#ff6bb5', '#9aa4bd'];
 let S = null, cur = 'start';
 /* Sections only the Windows browser has. */
@@ -181,8 +183,18 @@ const WINDOWS_ONLY = ['passwords', 'languages', 'extensions'];
 const shown = (id) => !WINDOWS_ONLY.includes(id) || !!(S && S.win);
 /* Sent by the browser when asked. Passwords themselves are never sent here. */
 let PW = null, EXT = null;
+/* Passwords you pressed Show on. Forgotten when you hide them, leave, or the page locks. */
+let SHOWN = {}, lockAt = 0;
 const ask = () => { if (cur === 'passwords') post({ cmd: 'pw-list' }); if (cur === 'extensions') post({ cmd: 'ext-list' }); };
-window.pwList = (o) => { PW = o; if (cur === 'passwords' && !query) renderPage(false); };
+window.pwList = (o) => {
+  PW = o;
+  clearTimeout(lockAt);
+  if (o.locked) SHOWN = {};
+  else lockAt = setTimeout(() => post({ cmd: 'pw-lock' }), 5 * 60 * 1000);
+  if (cur === 'passwords' || query) renderPage(false);
+};
+window.pwShown = (o) => { SHOWN[o.origin + '\n' + o.user] = o.pass; renderPage(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && Object.keys(SHOWN).length) { SHOWN = {}; renderPage(false); } });
 let SAFE = null;
 window.safety = (o) => { SAFE = o; if (cur === 'privacy' && !query) renderPage(false); };
 /* The safety check: what is on, what is not, and one button to put each right. */
@@ -300,6 +312,8 @@ const PAGES = {
         tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),
         tog('save_history', 'Save browsing history', 'Kept only on this PC. Private tabs are never recorded'),
         S.win ? tog('link_check', 'Check links before you click', 'Warns when you point at or highlight a risky link. Checked on this PC, nothing is sent') : '',
+        S.win ? tog('devtools_warning', 'Warn before developer tools', 'Asks every time, because scammers get people to paste code there that steals their accounts') : '',
+        S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
         S.win ? row('Keep history for', 'Older visits are deleted when the browser starts', seg('history_keep', [['forever', 'Forever'], ['3months', '3 months'], ['month', '1 month'], ['week', '1 week'], ['day', '1 day']])) : tog('save_passwords', 'Offer to save passwords', 'Off by default. A password manager is safer')) +
       (S.win ? '<h2>Stop being followed</h2>' + card(
         tog('skip_redirects', 'Skip tracking links', 'Links from Google, Facebook, YouTube and others go straight to the page, without the stop that records your click'),
@@ -316,13 +330,21 @@ const PAGES = {
         row('Clear browsing data', 'History, cookies, cache, site storage and saved logins for all sites', '<button class="btn danger" data-act="clear-data">Clear now</button>'));
   },
   passwords() {
-    const list = (PW && PW.logins) || [], never = (PW && PW.never) || [];
+    const list = (PW && PW.logins) || [], never = (PW && PW.never) || [], locked = !PW || PW.locked, count = (PW && PW.count) || 0;
     const site = (o) => esc(o.replace(/^https:\/\//, ''));
+    const none = '<div class="empty">No saved passwords. Sign in to a site and choose Save.</div>';
+    const one = (l) => {
+      const pass = SHOWN[l.origin + '\n' + l.user], of = ' data-origin="' + esc(l.origin) + '" data-user="' + esc(l.user) + '"';
+      return '<div class="row u" data-kw="password login saved email"><div class="t"><b>' + site(l.origin) + '</b><span>' + esc(l.user || 'no user name') + '</span><span class="secret">' + (pass === undefined ? '••••••••' : esc(pass)) + '</span>' +
+        (l.also.length ? '<span class="also">Same password on ' + esc(l.also.join(', ')) + '</span>' : '') + '</div>' +
+        '<button class="btn" data-pw="' + (pass === undefined ? 'pw-show' : 'pw-hide') + '"' + of + '>' + (pass === undefined ? 'Show' : 'Hide') + '</button><button class="btn danger" data-pw="pw-delete"' + of + '>Delete</button></div>';
+    };
+    const saved = !locked ? (list.length ? list.map(one).join('') + row('Done looking?', 'It also locks when you leave this page, and after 5 minutes', '<button class="btn" data-pw="pw-lock">Lock now</button>') : none)
+      : count ? row('Locked', 'Windows Hello is asked before your sites, emails and passwords are shown', '<button class="btn primary" data-pw="pw-unlock">Unlock with Windows Hello</button>') : none;
     return head('Passwords', 'Encrypted on this PC by Windows. Filled only when you click the key in the address bar, and only on the exact site they were saved on.') +
-      card(tog('save_passwords', 'Offer to save passwords', 'Aeronix asks every time, and never in private tabs'),
-        S.win ? tog('password_lock', 'Lock with Windows Hello', 'Your face, finger or PIN before a password is filled or shown. Stays open for 5 minutes') : '') +
-      '<h2>Saved (' + list.length + ')</h2><div class="card">' + (list.length ? list.map((l) => '<div class="row u" data-kw="password login saved"><div class="t"><b>' + site(l.origin) + '</b><span>' + esc(l.user || 'no user name') + '</span></div>' +
-        '<button class="btn" data-pw="pw-show" data-origin="' + esc(l.origin) + '" data-user="' + esc(l.user) + '">Show</button><button class="btn danger" data-pw="pw-delete" data-origin="' + esc(l.origin) + '" data-user="' + esc(l.user) + '">Delete</button></div>').join('') : '<div class="empty">No saved passwords. Sign in to a site and choose Save.</div>') + '</div>' +
+      card(tog('save_passwords', 'Offer to save passwords', 'Aeronix asks every time, and asks again when a password changes. Never in private tabs'),
+        S.win ? tog('password_lock', 'Also lock filling with Windows Hello', 'Your face, finger or PIN before a password is filled in. Stays open for 5 minutes') : '') +
+      '<h2>Saved (' + count + ')</h2><div class="card">' + saved + '</div>' +
       (never.length ? '<h2>Never saved for</h2><div class="card">' + never.map((o) => '<div class="row u"><div class="t"><b>' + site(o) + '</b></div><button class="btn" data-pw="pw-allow" data-origin="' + esc(o) + '">Ask again</button></div>').join('') + '</div>' : '');
   },
   languages() {
@@ -388,6 +410,7 @@ const PAGES = {
     return head('Gaming', 'The gaming sidebar and the apps on it. Right-clicking the sidebar changes these too.') +
       (on ? '' : '<div class="locknote"><span>Gaming mode is off, so these are locked. You can also turn it on with the gamepad button in the toolbar, or Ctrl+Shift+G.</span><button class="btn primary" data-askgx>Turn on gaming mode</button></div>') +
       '<h2>Limiters</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        (S.win ? tog('gx_perf', 'Performance mode', 'Lighter pages while you play: fewer frames a second. Reload a video to switch it') + row('Frames per second', 'For animations and moving backgrounds. Videos play at 30, or 60 if you pick 60: sites make none slower', seg('gx_perf_fps', [['15', '15'], ['24', '24'], ['30', '30'], ['60', '60']])) + row('Video resolution', 'The sharpest YouTube will play while performance mode is on', seg('gx_perf_res', [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])) : '') +
         tog('gx_auto_tune', 'Auto tune', 'While a video or music plays, the CPU limit is lifted and that tab gets full network speed. A page that struggles against the limit gets more while you are using the browser') + '</div>' +
       '<h2>Tabs</h2><div class="card' + (on ? '' : ' locked') + '">' +
         tog('gx_tab_cap', 'Limit open tabs', 'While the RAM or CPU limiter is on, only as many tabs can be opened as those limits can carry' + (on && S.tabCap ? '. Right now: ' + S.tabCap + ' tabs' : '')) + '</div>' +
@@ -438,7 +461,7 @@ const KW = {
   send_gpc: 'global privacy control do not sell', send_dnt: 'do not track', tab_width: 'size tabs', tab_style: 'corners shape rounded square', close_button: 'x tab',
   url_display: 'address bar url domain', show_home: 'home page button', show_bookmarks_bar: 'favorites bar', animations: 'motion transition smooth reduce',
   gx_tab_cap: 'gaming tab limit cap maximum how many tabs ram cpu', gx_keys: 'gaming typing keyboard sound click key noise mute', gx_keys_sound: 'gaming typing keyboard sound style soft clicky arcade', gx_mode: 'gaming sidebar overlay multitask split side by side',gx_apps_place: 'gaming sidebar apps icons position top middle bottom', gx_icon_size: 'gaming sidebar icons size small medium large bigger',
-  link_check: 'scan link scanner phishing suspicious highlight', history_keep: 'retention delete old history days', translate_offer: 'language translation', translate_to: 'language translation', extensions_on: 'addon add-on plugin', swipe_nav: 'gesture back forward touchpad', gx_autohide: 'gaming sidebar hide collapse', gx_clicks: 'gaming mouse click sound',
+  link_check: 'scan link scanner phishing suspicious highlight', devtools_warning: 'inspect console developer tools scam paste f12 warning', ask_before_close: 'close exit quit confirm alt f4 accident', history_keep: 'retention delete old history days', translate_offer: 'language translation', translate_to: 'language translation', extensions_on: 'addon add-on plugin', swipe_nav: 'gesture back forward touchpad', gx_autohide: 'gaming sidebar hide collapse', gx_clicks: 'gaming mouse click sound', gx_perf: 'gaming performance mode 30 fps frame rate video animation lag smooth', gx_perf_fps: 'gaming fps frames per second 15 24 30 60 video background', gx_perf_res: 'gaming video resolution quality 1080p 720p 480p 360p youtube',
   vertical_tabs: 'side tabs column left sidebar', default_zoom: 'text size scale magnify', startup: 'open launch restore session', theme: 'dark light', accent: 'color colour'
 };
 const keyOf = (u) => { const e = u.querySelector('[data-sw],[data-rg],[data-seg]'); return e ? (e.dataset.sw || e.dataset.rg || e.dataset.seg) : ''; };
@@ -477,7 +500,7 @@ function renderPage(anim) {
   document.scrollingElement.scrollTop = anim ? 0 : y;
   $('restart').className = 'banner' + (S.restartNeeded ? ' show' : '');
 }
-function go(id) { if (!PAGES[id]) id = 'start'; cur = id; query = ''; $('q').value = ''; $('sb').classList.remove('has'); history.replaceState(null, '', '#' + id); renderNav(); renderPage(true); ask(); }
+function go(id) { if (!PAGES[id]) id = 'start'; if (id !== 'passwords' && PW && !PW.locked) { post({ cmd: 'pw-lock' }); PW = null; SHOWN = {}; } cur = id; query = ''; $('q').value = ''; $('sb').classList.remove('has'); history.replaceState(null, '', '#' + id); renderNav(); renderPage(true); ask(); }
 async function load(anim) {
   try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
   renderNav(); renderPage(anim);
@@ -493,7 +516,8 @@ $('ask').addEventListener('click', (e) => { if (e.target === $('ask')) askGaming
 document.addEventListener('click', (e) => {
   const q = (s) => e.target.closest(s); let el;
   if (q('#ask')) return;
-  if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id }); }
+  if ((el = q('[data-pw="pw-hide"]'))) { delete SHOWN[el.dataset.origin + '\n' + el.dataset.user]; renderPage(false); }
+  else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id }); }
   else if ((el = q('[data-fix]'))) {
     // The password lock waits for Windows Hello, so it is not shown as on before the answer.
     for (const k of el.dataset.fix.split(',')) {

@@ -31,9 +31,15 @@ impl App {
             .collect();
         let (w, h) = self.size();
         let (e, top) = (self.edge(), self.top_h());
-        let o = json!({"open": open, "closed": closed, "sites": self.site_groups().len()});
+        let sites = self.site_groups().len();
+        // As tall as the list, up to a limit; more than that scrolls.
+        let heading = |rows: usize| if rows == 0 { 0.0 } else { 28.0 + 44.0 * rows as f64 };
+        let list = 66.0 + heading(open.len()) + heading(closed.len()) + if sites > 0 { 44.0 } else { 0.0 };
+        let tall = list.clamp(190.0, (h - top - 20.0).clamp(190.0, 520.0));
+        let o = json!({"open": open, "closed": closed, "sites": sites});
         self.search_at = std::time::Instant::now();
-        self.show_overlay(Mode::TabSearch, w - e - 372.0, e + top - 40.0, 360.0, (h - top - 20.0).min(520.0), format!("showTabs({o})"));
+        self.show_overlay(Mode::TabSearch, w - e - 372.0, e + top - 40.0, 360.0, tall, format!("showTabs({o})"));
+        self.opened("tabsearch");
     }
 
     pub(crate) fn tab_search_pick(&mut self, v: &Value) {

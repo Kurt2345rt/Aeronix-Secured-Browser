@@ -62,6 +62,8 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #wc button { width: 46px; display: flex; align-items: center; justify-content: center; color: var(--sub); transition: background var(--dur); }
 #wc button:hover { background: var(--hover); color: var(--text); }
 #wc button.close:hover { background: #e81123; color: #fff; }
+/* Windows holds the pointer over the maximize button, so the browser says when it is there. */
+#wc button.hover { background: var(--hover); color: var(--text); }
 #wc svg { width: 11px; height: 11px; stroke-width: 1.2; }
 
 #toolbar { position: relative; height: 44px; display: flex; align-items: center; gap: 3px; padding: 0 8px; background: var(--panel); }
@@ -94,10 +96,22 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #star.on { color: var(--amber); }
 #star.on svg { fill: var(--amber); animation: pop var(--dur) var(--ease); }
 #shields { position: relative; width: 38px; }
-#shields .s { color: var(--accent-2); }
+/* The shield and the page's count take turns in the same spot, so nothing around the button moves. */
+#shields .s { color: var(--accent-2); transition: opacity .25s, transform .25s var(--ease); }
 #shields.off .s { color: var(--muted); }
-#badge { position: absolute; right: -1px; bottom: 0; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--grad); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; display: none; box-shadow: 0 0 0 2px var(--panel); }
-#badge.show { display: block; animation: pop var(--dur) var(--ease); }
+#count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; letter-spacing: -.3px; font-variant-numeric: tabular-nums; color: var(--accent-2); opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s var(--ease); pointer-events: none; }
+#shields.num .s { opacity: 0; transform: translateY(-8px) scale(.7); }
+#shields.num #count { opacity: 1; transform: none; }
+/* Pointing at it holds the count there. */
+#shields.has:hover .s { opacity: 0; transform: translateY(-8px) scale(.7); }
+#shields.has:hover #count { opacity: 1; transform: none; }
+/* Something was just blocked: the shield jumps and a ring spreads out, all inside the button. */
+#shields.hit .s { animation: shieldhit .6s var(--ease); }
+#shields.hit::after { content: ""; position: absolute; inset: 5px 7px; border-radius: 50%; border: 2px solid var(--accent-2); opacity: 0; animation: shieldring .6s ease-out; pointer-events: none; }
+@keyframes shieldhit { 35% { transform: scale(1.35) rotate(-9deg); } 65% { transform: scale(.9) rotate(5deg); } }
+@keyframes shieldring { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #shields.hit .s, #shields.hit::after { animation: none; } }
+body.still #shields.hit .s, body.still #shields.hit::after { animation: none; }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .icon.active { background: var(--hover); color: var(--text); }
 #dl { position: relative; }
@@ -186,7 +200,7 @@ body.column.small #wname { display: none; }
   <button id="back" class="icon" title="Back (Alt+Left)"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
   <button id="fwd" class="icon" title="Forward (Alt+Right)"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   <button id="reload" class="icon" title="Reload (F5)"></button>
-  <button id="home" class="icon" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
+  <button id="home" class="icon" title="Home"><svg viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5"/><path d="M6 10v9h4v-5h4v5h4v-9"/></svg></button>
   <div id="omni">
     <div id="lock"></div>
     <input id="addr" spellcheck="false" autocomplete="off">
@@ -195,12 +209,13 @@ body.column.small #wname { display: none; }
     <button id="pwkey" class="icon" title="Fill your saved password" style="display:none"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/></svg></button>
     <button id="star" class="icon" title="Save this page (Ctrl+D bookmarks it)"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button>
   </div>
-  <button id="shields" class="icon" title="Aeronix Shields"><svg class="s" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span id="badge"></span></button>
+  <button id="shields" class="icon" title="Aeronix Shields"><svg class="s" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span id="count"></span></button>
   <div class="sep"></div>
   <button id="gx" class="icon" title="Gaming mode (Ctrl+Shift+G)"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg></button>
   <button id="gxside" class="icon" title="Expand or collapse the gaming sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
   <button id="bmk" class="icon" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
-  <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
+  <button id="castbtn" class="icon" title="Casting: click to see or stop" style="display:none;color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
+    <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
   <button id="menu" class="icon" title="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="movegrip" title="Drag to move the window"></div>
@@ -216,7 +231,7 @@ const COLUMN = location.search === '?column';
 if (COLUMN) document.body.classList.add('column');
 window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const ICON = {
-  reload: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+  reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1"/><path d="M19 5v4.1h-4.1"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   warn: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>',
@@ -391,6 +406,7 @@ function render() {
   document.body.dataset.tabs = S.settings.tab_style; document.body.dataset.xshow = S.settings.close_button;
   $('shields').style.display = S.settings.show_shields_btn ? '' : 'none';
   $('pwkey').style.display = S.logins ? '' : 'none';
+  $('castbtn').style.display = S.casting ? '' : 'none';
   $('tsearch').style.display = S.win ? '' : 'none';
   $('bmk').style.display = S.settings.show_bookmarks_btn ? '' : 'none';
   $('dl').style.display = S.settings.show_downloads_btn ? '' : 'none';
@@ -401,10 +417,10 @@ function render() {
   if (rdShown !== S.redirects > 0) rd.classList.toggle('show', S.redirects > 0);
   rd.lastElementChild.textContent = S.redirects > 1 ? S.redirects + ' pop-ups blocked' : 'Pop-up blocked';
   const z = $('zoomchip'); z.className = S.zoom !== 100 ? 'show' : ''; z.textContent = S.zoom + '%';
-  const sh = S.shields, badge = $('badge');
-  $('shields').className = 'icon' + (sh.on ? '' : ' off') + (S.drawer === 'shields' ? ' active' : '');
-  badge.className = sh.on && sh.blocked > 0 ? 'show' : '';
-  badge.textContent = sh.blocked > 99 ? '99+' : sh.blocked;
+  const sh = S.shields;
+  $('shields').classList.toggle('off', !sh.on);
+  $('shields').classList.toggle('active', S.drawer === 'shields');
+  shieldShows(sh.on ? sh.blocked : 0, S.active);
   $('shields').title = sh.on ? 'Aeronix Shields: ' + sh.blocked + ' blocked on this page' : 'Aeronix Shields are off for this site';
   const going = S.downloads.filter((d) => d.state === 'downloading');
   $('dl').className = 'icon' + (going.length ? ' busy' : '') + (S.drawer === 'downloads' ? ' active' : '');
@@ -459,7 +475,7 @@ function sortable(box, sel, canSwap, onDrop, onTear) {
     const startX = along(e), startY = across(e);
     let on = false, torn = false, floated = false, items = [], rects = [], group = [], from = 0, to = 0;
     // Out of the strip, the browser floats a copy of the tab with the pointer.
-    const float = (news) => post({ cmd: 'ghost', id: +el.dataset.id, on: news });
+    const float = (news) => post({ cmd: 'ghost', id: +el.dataset.id, on: news, was: pressedFrom });
     const tear = (yes) => {
       if (yes === torn) return;
       torn = yes;
@@ -651,12 +667,14 @@ sortable($('bookmarks'), '.bm', () => true, (el, from, to) => {
 $('bookmarks').addEventListener('click', (e) => { if (justDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* Tabs: select on press (so the first click always works), close on press of the x. */
+let pressedFrom = 0;
 $('tabs').addEventListener('pointerdown', (e) => {
   const tab = e.target.closest('.tab');
   if (!tab || tab.classList.contains('closing')) return;
   const id = +tab.dataset.id;
   if (e.target.closest('button.x')) { if (e.button === 0) { e.preventDefault(); e.stopPropagation(); holdWidths(); post({ cmd: 'close', id }); } return; }
   if (e.button === 1) { e.preventDefault(); holdWidths(); post({ cmd: 'close', id }); return; }
+  if (e.button === 0) pressedFrom = S.active;
   if (e.button === 0 && id !== S.active) post({ cmd: 'select', id });
 }, true);
 $('strip').addEventListener('pointerleave', releaseWidths);
@@ -711,8 +729,47 @@ $('star').onclick = () => { const r = $('star').getBoundingClientRect(); post({ 
 $('zoomchip').onclick = () => post({ cmd: 'zoom', delta: 0 });
 $('redir').onclick = () => { const r = $('redir').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'redirect', x: r.left, y: r.bottom + 6 }); };
 $('shields').onclick = () => post({ cmd: 'drawer', name: 'shields' });
+// Tells the browser where the maximize button is, so Windows can offer its window layouts there.
+window.maxHover = (on) => $('wmax').classList.toggle('hover', on);
+let maxAt = '';
+function sayMaxRect() {
+  const b = $('wmax').getBoundingClientRect();
+  const seen = b.width > 0 && b.bottom <= innerHeight + 1;
+  const o = { cmd: 'maxrect', x: b.left, y: b.top, w: seen ? b.width : 0, h: seen ? b.height : 0 };
+  if (JSON.stringify(o) !== maxAt) { maxAt = JSON.stringify(o); post(o); }
+}
+if (typeof COLUMN === 'undefined' || !COLUMN) {
+  new ResizeObserver(sayMaxRect).observe(document.body);
+  addEventListener('resize', sayMaxRect);
+  setInterval(sayMaxRect, 700);
+}
+// 7, 999, 1.2K, 11K, 100K, 999K, 1.2M: short enough to fit inside the button.
+const shortCount = (n) => n < 1000 ? String(n) : n < 10000 ? Math.floor(n / 100) / 10 + 'K' : n < 1e6 ? Math.floor(n / 1000) + 'K' : Math.floor(n / 1e5) / 10 + 'M';
+// The shield and the count take turns, ten seconds each. Something newly blocked makes the shield jump first.
+const SHIELD_TURN = 10000;
+let shieldCount = 0, shieldTab = null, shieldTimer = 0, shieldHit = 0;
+function shieldTurn(number, wait) {
+  clearTimeout(shieldTimer);
+  $('shields').classList.toggle('num', number);
+  shieldTimer = setTimeout(() => shieldTurn(!number, SHIELD_TURN), wait);
+}
+function shieldShows(n, tab) {
+  const b = $('shields'), more = tab === shieldTab && n > shieldCount;
+  $('count').textContent = shortCount(n);
+  b.classList.toggle('has', n > 0);
+  if (!n) { clearTimeout(shieldTimer); shieldTimer = 0; b.classList.remove('num', 'hit'); }
+  // A page full of ads blocks many at once: one jump covers them.
+  else if (more && Date.now() - shieldHit > SHIELD_TURN) {
+    shieldHit = Date.now();
+    b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
+    shieldTurn(false, 700);
+  } else if (!shieldTimer) shieldTurn(true, SHIELD_TURN);
+  shieldCount = n;
+  shieldTab = tab;
+}
 $('pwkey').onclick = () => { const r = $('pwkey').getBoundingClientRect(); post({ cmd: 'passwords', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('tsearch').onclick = () => post({ cmd: 'tabsearch' });
+$('castbtn').onclick = () => post({ cmd: 'cast' });
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });
 $('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu' });

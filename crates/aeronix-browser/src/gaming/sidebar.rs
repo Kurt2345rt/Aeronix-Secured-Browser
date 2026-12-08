@@ -36,7 +36,9 @@ const APPS: &[(&str, &str, &str)] = &[
 /// Panels the sidebar page draws itself.
 const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "setup"];
 /// The settings the sidebar may change.
-const KEYS: &[&str] = &["gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume"];
+const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume"];
+/// The typing sounds offered in the sidebar (the same as on the Settings page).
+const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade")];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
 const RAIL: f64 = 48.0;
 /// What stays visible of a hidden strip.
@@ -65,8 +67,11 @@ pub(super) struct Side {
     in_app: bool,
     pub mute_all: bool,
     was_on: bool,
-    /// Auto-hide: the pointer is on the strip, so it is out.
+    /// Auto-hide: the pointer is on the strip, so it should be out.
     peek: bool,
+    /// How far the strip is tucked away (0 fully out, 1 only its edge), and the slide in progress.
+    hidden: f64,
+    slide: Option<(Instant, f64, f64)>,
     /// Switching tabs from the sidebar gives the tab the keyboard; that must not close the panel.
     hold: Option<Instant>,
 }
@@ -145,15 +150,16 @@ impl App {
         !self.fullscreen && (self.gx.side.to > 0.0 || self.gx.side.at > 0.001)
     }
 
-    /// Auto-hide is on and no panel is open: the strip waits at the edge and slides over the page.
+    /// Auto-hide is on and no panel is open: the strip waits at the edge and slides out when the
+    /// pointer reaches it, moving the page over.
     fn tucked(&self) -> bool {
         self.settings.b("gx_autohide") && !self.gx.side.open && (self.gx.side.at - 1.0).abs() < 0.001
     }
 
     /// How wide the sidebar is right now.
     fn side_width(&self) -> f64 {
-        if self.tucked() && !self.gx.side.peek {
-            return TUCK;
+        if self.tucked() {
+            return RAIL - (RAIL - TUCK) * self.gx.side.hidden;
         }
         let at = self.gx.side.at;
         let width = RAIL * at.min(1.0) + self.panel_w() * (at - 1.0).max(0.0);
@@ -168,7 +174,7 @@ impl App {
         if !self.side_shown() {
             0.0
         } else if self.tucked() {
-            TUCK
+            self.side_width()
         } else if self.floating() {
             self.side_width().min(RAIL)
         } else {
@@ -237,6 +243,12 @@ impl App {
                 bring_to_front(&t.view);
             }
         }
+        // A menu or card that is open stays above the strip, also while the strip slides.
+        if shown && self.mode != crate::Mode::None {
+            if let Some(o) = &self.overlay {
+                bring_to_front(o);
+            }
+        }
     }
 
     pub(crate) fn step_side(&mut self) {
@@ -249,6 +261,44 @@ impl App {
             self.gx.side.at = to;
             self.layout();
         } else if p > 0.0 {
+            self.move_pages();
+            self.layout_column();
+            self.layout_side();
+        }
+    }
+
+    /// Auto-hide: starts the strip sliding when it should be somewhere else. Asked on every turn
+    /// of the event loop; true while it is moving.
+    pub(crate) fn tuck(&mut self) -> bool {
+        if !self.tucked() {
+            self.gx.side.hidden = 0.0;
+            self.gx.side.slide = None;
+            return false;
+        }
+        // The strip also stays out while its own right-click menu is open.
+        let to = if self.gx.side.peek || self.popup == "sidemenu" { 0.0 } else { 1.0 };
+        if self.gx.side.slide.map_or(self.gx.side.hidden, |(_, _, to)| to) != to {
+            if self.settings.b("animations") {
+                self.gx.side.slide = Some((Instant::now(), self.gx.side.hidden, to));
+            } else {
+                self.gx.side.slide = None;
+                self.gx.side.hidden = to;
+                self.layout();
+            }
+            self.push_side();
+        }
+        self.gx.side.slide.is_some()
+    }
+
+    pub(crate) fn step_tuck(&mut self) {
+        let Some((start, from, to)) = self.gx.side.slide else { return };
+        let p = (start.elapsed().as_secs_f64() / 0.22).min(1.0);
+        self.gx.side.hidden = from + (to - from) * (1.0 - (1.0 - p).powi(3));
+        if p >= 1.0 {
+            self.gx.side.slide = None;
+            self.gx.side.hidden = to;
+            self.layout();
+        } else {
             self.move_pages();
             self.layout_column();
             self.layout_side();
@@ -281,6 +331,7 @@ impl App {
             self.gx.side.open = false;
             self.gx.side.in_app = false;
             self.gx.side.mute_all = false;
+            self.gx.side.peek = false;
             self.gx.side.unread.clear();
         }
     }
@@ -560,6 +611,7 @@ impl App {
         items.push(item("settings", "gaming", "Gaming settings", ""));
         let (e, top) = (self.edge(), self.top_h());
         self.show_menu(items, e + x, e + top + y);
+        self.opened("sidemenu");
     }
 
     /// Panel mode, icon position and icon size. Only while gaming mode is on.
@@ -646,9 +698,9 @@ impl App {
             "press" => self.dismiss_menu(),
             "peek" => {
                 let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                // The slide itself starts in `tuck`.
                 if self.gx.side.peek != on {
                     self.gx.side.peek = on;
-                    self.layout_side();
                     self.push_side();
                 }
             }
@@ -891,7 +943,7 @@ impl App {
         let muted: Vec<&str> = side.apps.iter().filter(|(_, t)| t.muted).map(|(a, _)| a.as_str()).collect();
         let sites: Vec<Value> = self.settings.side_sites.iter().map(|s| json!({"id": format!("{OWN}{}", s.url), "title": s.title, "url": s.url, "icon": crate::icons::address(&s.url)})).collect();
         let data = json!({
-            "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(),
+            "sounds": SOUNDS, "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(),
             "open": side.open, "tucked": self.tucked() && !side.peek, "panel": side.panel, "app": app, "width": self.panel_w(),
             "loaded": loaded, "muteAll": side.mute_all, "wallpaper": wallpaper::version(),
             "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),

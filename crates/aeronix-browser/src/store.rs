@@ -53,7 +53,7 @@ pub const STARTUP: &[&str] = &["newtab", "continue", "page"];
 /// key, kind, default (as text). The only settings the pages can change.
 pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // appearance
-    ("theme", Kind::Choice(THEMES), "aeronix"),
+    ("theme", Kind::Choice(THEMES), "graphite"),
     ("accent", Kind::Color, "#3d7bff"),
     ("animations", Kind::Bool, "true"),
     ("tab_width", Kind::Num(120, 320), "232"),
@@ -115,6 +115,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("password_lock", Kind::Bool, "false"),
     // warn about risky links under the pointer (linkcheck.rs)
     ("link_check", Kind::Bool, "true"),
+    ("devtools_warning", Kind::Bool, "true"),
+    ("ask_before_close", Kind::Bool, "true"),
     // translating (pagemenu.rs); "always" is a list of languages such as "fr,ja"
     ("translate_offer", Kind::Bool, "true"),
     ("translate_to", Kind::Choice(crate::pagemenu::LANGUAGE_CODES), "en"),
@@ -149,6 +151,9 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_panel_width", Kind::Num(300, 700), "400"),
     // eases the limits while a video plays or a page struggles (gaming/tune.rs)
     ("gx_auto_tune", Kind::Bool, "true"),
+    ("gx_perf", Kind::Bool, "false"),
+    ("gx_perf_fps", Kind::Choice(&["15", "24", "30", "60"]), "30"),
+    ("gx_perf_res", Kind::Choice(&["auto", "1080", "720", "480", "360"]), "auto"),
     ("gx_cpu_on", Kind::Bool, "true"),
     ("gx_cpu", Kind::Num(5, 100), "50"),
     ("gx_ram_on", Kind::Bool, "true"),

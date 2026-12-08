@@ -651,7 +651,7 @@ impl App {
     /// Hides what the block lists say to hide on a page, given the class names and ids it uses.
     pub(crate) fn hide_ads(&self, id: u32, page: &str, message: &Value) {
         let Some(i) = self.tab_index(id) else { return };
-        if !self.settings.b("block_ads") || !store::is_web_url(page) || pages::is_internal(page) || !self.settings.shields_on(&shields::host_of(page)) {
+        if !self.settings.b("block_ads") || !store::is_web_url(page) || pages::is_internal(page) || !self.shields_up(&shields::host_of(page)) {
             return;
         }
         let names = |key: &str| -> Vec<&str> { message.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).take(2000).collect()).unwrap_or_default() };

@@ -9,12 +9,10 @@ use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler};
-use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
+use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::{pages, shields, store, tabtools, App, Ev, Mode};
 
@@ -110,6 +108,7 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
             let link = if flag(&|b| target.HasLinkUri(b)) { text(&|p| target.LinkUri(p)) } else { String::new() };
             let selection = if flag(&|b| target.HasSelection(b)) { text(&|p| target.SelectionText(p)) } else { String::new() };
             let editable = flag(&|b| target.IsEditable(b));
+            let words = target.cast::<ICoreWebView2ContextMenuTarget>().ok().filter(|_| !link.is_empty()).map(|t| text(&|p| t.LinkText(p))).unwrap_or_default();
             let page = text(&|p| target.PageUri(p));
             let web_page = store::is_web_url(&page) && !pages::is_internal(&page);
 
@@ -120,15 +119,11 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                 rows.push(("private", link.clone(), "Open link in private tab".into()));
                 rows.push(("later", link.clone(), "Save link to reading list".into()));
                 rows.push(("clean", link.clone(), "Copy clean link".into()));
-                rows.push(("check", link.clone(), "Check link with Aeronix".into()));
             }
             if !selection.trim().is_empty() {
                 rows.push(("", String::new(), String::new()));
                 match as_address(&selection) {
-                    Some(address) => {
-                        rows.push(("newtab", address.clone(), format!("Go to {}", short(&address, 44))));
-                        rows.push(("check", address, "Check this address with Aeronix".into()));
-                    }
+                    Some(address) => rows.push(("newtab", address.clone(), format!("Go to {}", short(&address, 44)))),
                     None => rows.push(("search", selection.chars().take(500).collect(), format!("Search for \u{201c}{}\u{201d}", short(&selection, 28)))),
                 }
                 rows.push(("translate-text", selection.clone(), format!("Translate selection to {language}")));
@@ -140,15 +135,19 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                 rows.push(("translate", page.clone(), format!("Translate page to {language}")));
                 rows.push(("later-page", page.clone(), "Read this page later".into()));
                 rows.push(("qr", page.clone(), "Create QR code for this page".into()));
-                rows.push(("cast", String::new(), "Cast screen to a TV\u{2026}".into()));
+                rows.push(("cast", String::new(), "Cast to a TV or phone\u{2026}".into()));
                 rows.push(("", String::new(), String::new()));
                 rows.push(("block", String::new(), "Block an element\u{2026}".into()));
                 rows.push(("unblock", page.clone(), "Show blocked elements again".into()));
                 rows.push(("source", page.clone(), "View page source".into()));
             }
-            if rows.is_empty() {
-                return Ok(());
-            }
+            // Scanning comes first in the whole menu, so it is easy to find: the link under the
+            // pointer (highlighted or not), or else a highlighted address.
+            let scan = if store::is_web_url(&link) && !pages::is_internal(&link) {
+                Some((json!({"url": link, "text": words}), "Scan link with Aeronix"))
+            } else {
+                as_address(&selection).map(|a| (json!({"url": a}), "Scan this address with Aeronix"))
+            };
 
             let mut count = 0u32;
             items.Count(&mut count)?;
@@ -160,8 +159,22 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                     at = i.saturating_sub(1);
                 }
             }
-            rows.insert(0, ("", String::new(), String::new()));
-            for (action, arg, label) in rows {
+            if !rows.is_empty() {
+                rows.insert(0, ("", String::new(), String::new()));
+            }
+            let mut placed: Vec<(u32, &'static str, String, String)> = rows.into_iter().map(|(action, arg, label)| {
+                at += 1;
+                (at - 1, action, arg, label)
+            }).collect();
+            if let Some((what, label)) = scan {
+                // Beside it, saving the same address: a blue link keeps its words as the name.
+                let name = short(if words.trim().is_empty() { &selection } else { &words }, 60);
+                let keep = json!({"url": what["url"], "title": if as_address(&name).is_some() { String::new() } else { name }});
+                placed.push((0, "check", what.to_string(), label.into()));
+                placed.push((1, "mysite", keep.to_string(), "Add to my sites".into()));
+                placed.push((2, "", String::new(), String::new()));
+            }
+            for (index, action, arg, label) in placed {
                 let kind = if action.is_empty() { COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR } else { COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND };
                 let item = env.CreateContextMenuItem(&HSTRING::from(label), None, kind)?;
                 if !action.is_empty() {
@@ -173,8 +186,29 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                     let mut token = 0i64;
                     item.add_CustomItemSelected(&chosen, &mut token)?;
                 }
-                items.InsertValueAtIndex(at, &item)?;
-                at += 1;
+                items.InsertValueAtIndex(index, &item)?;
+            }
+            // "Inspect" opens developer tools, so it goes through the same warning.
+            if crate::devwarn::warning_on() {
+                let mut now = 0u32;
+                items.Count(&mut now)?;
+                for i in 0..now {
+                    let item = items.GetValueAtIndex(i)?;
+                    if text(&|p| item.Name(p)) != "inspectElement" {
+                        continue;
+                    }
+                    let ours = env.CreateContextMenuItem(&HSTRING::from("Inspect"), None, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND)?;
+                    let proxy = proxy.clone();
+                    let chosen = CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                        let _ = proxy.send_event(Ev::PageMenu(id, "devtools", String::new()));
+                        Ok(())
+                    }));
+                    let mut token = 0i64;
+                    ours.add_CustomItemSelected(&chosen, &mut token)?;
+                    items.RemoveValueAtIndex(i)?;
+                    items.InsertValueAtIndex(i, &ours)?;
+                    break;
+                }
             }
         }
         Ok(())
@@ -319,7 +353,18 @@ impl App {
                 self.read_later(arg, &title);
             }
             "clean" => set_clipboard(&tabtools::clean_link(arg)),
-            "check" => self.check_link(tab, &json!({"url": arg, "asked": true})),
+            "devtools" => self.ask_devtools(),
+            "mysite" => {
+                if let Ok(what) = serde_json::from_str::<Value>(arg) {
+                    self.add_my_site(what["url"].as_str().unwrap_or(""), what["title"].as_str().unwrap_or(""));
+                }
+            }
+            "check" => {
+                if let Ok(mut what) = serde_json::from_str::<Value>(arg) {
+                    what["asked"] = true.into();
+                    self.check_link(tab, &what);
+                }
+            }
             "search" => {
                 let url = self.settings.search_url(arg);
                 self.open_tab_from(&url, private, false, true, None);
@@ -327,7 +372,7 @@ impl App {
             "translate-text" => self.open_tab_from(&translate_text_url(arg, &to), private, false, true, None),
             "translate" => self.load_in(tab, &translate_page_url(arg, &to)),
             "qr" => self.show_qr(arg),
-            "cast" => cast(),
+            "cast" => self.open_cast(),
             "source" => self.open_tab_from(&format!("view-source:{arg}"), private, false, true, None),
             "forcepaste" => {
                 if let Some(text) = clipboard_text() {
@@ -349,6 +394,46 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// "Add to my sites" on a link. Asks first when that site is there already.
+    pub(crate) fn add_my_site(&mut self, link: &str, title: &str) {
+        // A "you are leaving" link is saved as the page it leads to.
+        let url = crate::privacy::real(link);
+        if !store::is_web_url(&url) || pages::is_internal(&url) {
+            return;
+        }
+        let name = |u: &str| shields::host_of(u).trim_start_matches("www.").to_string();
+        let site = name(&url);
+        let plain = |u: &str| u.trim_end_matches('/').to_string();
+        if self.settings.shortcuts.iter().any(|s| plain(&s.url) == plain(&url)) {
+            self.ask_bar("Already saved", &format!("That page of {site} is already in My sites."), &[("site-no", "OK")]);
+        } else if self.settings.shortcuts.iter().any(|s| name(&s.url) == site) {
+            self.site_offer = Some((url, title.to_string()));
+            self.ask_bar(&format!("You already have {site}"), "Save this link as well?", &[("site-yes", "Save it too"), ("site-no", "Do not save")]);
+        } else {
+            self.save_my_site(&url, title);
+        }
+    }
+
+    fn save_my_site(&mut self, url: &str, title: &str) {
+        if !self.settings.save_shortcut("", title, url) {
+            self.ask_bar("Not added", "My sites is full. Remove one on the new tab page first.", &[("site-no", "OK")]);
+            return;
+        }
+        if self.settings.s("newtab_sites") != "shortcuts" {
+            self.change_setting("newtab_sites", &json!("shortcuts"));
+        }
+        self.lists_changed();
+        let site = shields::host_of(url);
+        self.ask_bar("Added to My sites", &format!("{site} is now on your new tab page."), &[("site-no", "OK")]);
+    }
+
+    pub(crate) fn site_answer(&mut self, answer: &str) {
+        self.hide_overlay(true);
+        if let Some((url, title)) = self.site_offer.take().filter(|_| answer == "site-yes") {
+            self.save_my_site(&url, &title);
         }
     }
 
@@ -432,12 +517,6 @@ impl App {
     }
 }
 
-/// Windows' own Cast panel, which sends the screen to a wireless display or TV.
-pub fn cast() {
-    unsafe {
-        ShellExecuteW(None, w!("open"), w!("ms-settings-connectabledevices:devicediscovery"), None, None, SW_SHOWNORMAL);
-    }
-}
 
 #[cfg(test)]
 mod tests {

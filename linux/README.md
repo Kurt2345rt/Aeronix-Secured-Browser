@@ -5,7 +5,7 @@ It uses the same screens as the Windows browser. It is open source (see **Licenc
 ## Install (Ubuntu 24.04 or newer)
 
 1. Download the `.deb` file from the Linux release on this project's **Releases** page.
-2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.4.0_amd64.deb`
+2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.4.1_amd64.deb`
 
 ## Or build it yourself
 

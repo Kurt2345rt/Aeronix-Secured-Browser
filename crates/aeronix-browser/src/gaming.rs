@@ -141,6 +141,12 @@ impl App {
         self.show_menu(items, (w - 244.0) / 2.0, top + 8.0);
     }
 
+    /// Performance mode's frame rate and tallest video (0 for any), or nothing while it is off.
+    pub(crate) fn perf_wanted(&self) -> Option<(u32, u32)> {
+        let s = &self.settings;
+        (self.gaming_on() && s.b("gx_perf")).then(|| (s.s("gx_perf_fps").parse().unwrap_or(30), s.s("gx_perf_res").parse().unwrap_or(0)))
+    }
+
     pub(crate) fn toggle_gaming(&mut self) {
         let on = !self.gaming_on();
         if !on {
@@ -169,6 +175,9 @@ impl App {
         }
         let s = &self.settings;
         let mut chips = Vec::new();
+        if s.b("gx_perf") {
+            chips.push(format!("{} FPS", s.s("gx_perf_fps")));
+        }
         if s.b("gx_cpu_on") && s.n("gx_cpu") < 100 {
             chips.push(format!("CPU {}%", s.n("gx_cpu")));
         }
@@ -216,6 +225,7 @@ impl App {
             self.gx.cap = Some(cap);
         }
         let net = limiting && s.b("gx_net_on");
+        let calm = self.perf_wanted();
         // Pages report their traffic only while it is used: by the network limiter, or by the speed
         // meter in an open sidebar panel. Otherwise a playing video is left alone.
         let watch = net || (on && self.gx.side.open);
@@ -224,6 +234,7 @@ impl App {
             let core = t.view.webview();
             let slowed = net && !(auto && self.gx.tune.playing(t.id, now)); // a video keeps full speed
             t.net.set(&core, watch, limits::tab_speed(slowed, s.n("gx_net_down"), front), limits::tab_speed(slowed, s.n("gx_net_up"), front));
+            crate::perf::apply(&t.view, &core, &t.calm_script, calm);
             set_muted(&core, t.muted || (on && (self.gx.side.mute_all || (s.b("gx_mute") && !front))));
         }
         // Sidebar apps keep their sound in the background, so music carries on.
@@ -231,6 +242,7 @@ impl App {
             let core = t.view.webview();
             let slowed = net && !(auto && self.gx.tune.playing(t.id, now));
             t.net.set(&core, watch, limits::tab_speed(slowed, s.n("gx_net_down"), false), limits::tab_speed(slowed, s.n("gx_net_up"), false));
+            crate::perf::apply(&t.view, &core, &t.calm_script, calm);
             set_muted(&core, t.muted || self.gx.side.mute_all);
         }
     }

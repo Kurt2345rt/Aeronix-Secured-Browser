@@ -108,11 +108,48 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 #ask p { margin: 0; color: var(--sub); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #ask .btns { position: absolute; right: 16px; bottom: 14px; margin: 0; }
 /* What Aeronix found out about a link. */
-#link { padding: 10px 14px; border-left: 4px solid #2ecc8f; }
-#link.l1 { border-left-color: #ffb547; }
-#link.l2 { border-left-color: #ff5d6e; background: color-mix(in srgb, #ff5d6e 12%, var(--raised)); }
-#link b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#link p { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--sub); }
+/* A verdict's colour: green nothing found, amber careful, red dangerous. */
+.v0 { --v: #2ecc8f; } .v1 { --v: #ffb547; } .v2 { --v: #ff5d6e; }
+.badge { flex: none; width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--v); background: color-mix(in srgb, var(--v) 18%, transparent); }
+.badge svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#link { display: none; padding: 12px 14px; gap: 12px; align-items: flex-start; background: color-mix(in srgb, var(--v) 9%, var(--raised)); }
+#link > div:last-child { min-width: 0; flex: 1; }
+#link b { display: block; font-size: 13px; color: var(--v); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#link p { margin: 3px 0 0; font-size: 12px; line-height: 1.4; color: var(--sub); max-height: 34px; overflow: hidden; }
+#link small { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+#safety { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow-y: auto; scrollbar-width: thin; }
+#sfin { padding: 14px 16px 12px; }
+.sfhead { display: flex; align-items: center; gap: 12px; }
+.sfhead > div:nth-child(2) { flex: 1; min-width: 0; }
+.sfhead b { display: block; font-size: 15px; color: var(--v); }
+.sfhead span { display: block; font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfx { width: 28px; height: 28px; border-radius: 14px; color: var(--sub); font-size: 18px; }
+.sfx:hover { background: var(--hover); }
+.sfsum { margin: 12px 0 8px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; background: color-mix(in srgb, var(--v) 12%, transparent); }
+.sfrow { display: flex; gap: 10px; padding: 6px 0; }
+.sfrow i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 9px; font-style: normal; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; color: var(--v); background: color-mix(in srgb, var(--v) 20%, transparent); }
+.sfrow.v3 { --v: #7aa2ff; }
+.sfrow b { display: block; font-size: 12px; }
+.sfrow span { display: block; font-size: 11.5px; line-height: 1.45; color: var(--sub); }
+.sfurl { margin: 6px 0 10px; padding: 7px 10px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); font-size: 11px; line-height: 1.55; color: var(--muted); word-break: break-all; max-height: 104px; overflow-y: auto; scrollbar-width: thin; user-select: text; }
+.sfbtns { display: flex; gap: 8px; }
+.sfbtns button { flex: 1; height: 32px; border-radius: 16px; background: var(--hover); font-weight: 600; font-size: 12px; }
+.sfbtns button:hover { filter: brightness(1.2); }
+.sfbtns .main { background: var(--accent); color: var(--on-accent); }
+.sffoot { margin-top: 9px; font-size: 10.5px; color: var(--muted); text-align: center; }
+/* The warning before developer tools. */
+#devwarn { box-sizing: border-box; inset: 0; padding: 18px 20px; background: var(--raised); border: 2px solid #ff5d6e; border-radius: 12px; overflow: hidden; }
+#devwarn h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 12px; font-size: 20px; color: #ff5d6e; }
+#devwarn p { margin: 0 0 10px; font-size: 13px; line-height: 1.55; }
+#devwarn p.q { color: var(--sub); font-size: 12px; }
+#devwarn .sfbtns { margin-top: 16px; }
+#devwarn button:disabled { opacity: .45; }
+.never { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sub); cursor: pointer; }
+.never input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+#closeask { box-sizing: border-box; inset: 0; padding: 20px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+#closeask h3 { margin: 0 0 8px; font-size: 17px; }
+#closeask p { margin: 0 0 14px; font-size: 13px; color: var(--sub); }
+#closeask .sfbtns { margin-top: 16px; }
 #qr { text-align: center; }
 #qr h3 { margin: 0 0 10px; font-size: 14px; }
 #qr svg { width: 256px; height: 256px; border-radius: 8px; display: block; margin: 0 auto; stroke: none; }
@@ -148,7 +185,10 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 </div>
 <div id="ask" class="box"></div>
 <div id="link" class="box"></div>
+<div id="safety" class="box"><div id="sfin"></div></div>
 <div id="qr" class="box"></div>
+<div id="devwarn" class="box"></div>
+<div id="closeask" class="box"></div>
 <div id="tabs" class="box"><input id="tq" placeholder="Search tabs" spellcheck="false" autocomplete="off"><button id="torg" hidden></button><div id="tl"></div></div>
 <div id="splash" class="box"></div>
 <div id="sug" class="box" role="listbox"></div>
@@ -301,17 +341,77 @@ window.showAsk = (o) => {
     o.buttons.map((b, i) => '<button class="btn' + (i === 0 ? ' primary' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join('') + '</div>';
 };
 $('ask').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && e.isTrusted) post({ cmd: b.dataset.cmd }); });
+const SHIELD = ['M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v5M12 16.500h.01', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 9.500l6 6M15 9.500l-6 6'];
+const badge = (level) => '<div class="badge"><svg viewBox="0 0 24 24"><path d="' + SHIELD[level] + '"/></svg></div>';
+// The short warning while the pointer is on a risky link.
 window.showLink = (o) => {
   window.reset();
   mode = 'link'; show('link');
-  $('link').className = 'box l' + (o.level | 0);
-  $('link').style.display = 'block';
-  const head = o.level === 2 ? 'Dangerous link' : o.level === 1 ? 'Be careful with this link' : 'No danger found';
-  $('link').innerHTML = '<b>' + head + (o.host ? ' \u00b7 ' + esc(o.host) : '') + '</b>' +
-    (o.reasons.length ? o.reasons : ['Aeronix knows nothing bad about it. Stay alert anyway.']).map((r) => '<p>' + esc(r) + '</p>').join('');
-  if (o.asked) linkTimer = setTimeout(() => post({ cmd: 'link-done' }), 6000);
+  const level = o.level | 0;
+  $('link').className = 'box v' + level;
+  $('link').style.display = 'flex';
+  const head = level === 2 ? 'Dangerous link' : level === 1 ? 'Be careful with this link' : 'No danger found';
+  $('link').innerHTML = badge(level) + '<div><b>' + head + (o.host ? ' \u00b7 ' + esc(o.host) : '') + '</b><p>' +
+    esc(o.reasons[0] || 'Aeronix knows nothing bad about it.') + '</p><small>Right-click the link and choose Scan link for the full report</small></div>';
 };
 $('link').addEventListener('click', () => post({ cmd: 'link-done' }));
+// The full report, for an address you highlighted or asked about.
+window.showSafety = (o) => {
+  window.reset();
+  mode = 'safety'; show('safety');
+  const level = o.level | 0;
+  const mark = ['\u2713', '!', '\u2715', 'i'];
+  const open = !o.canOpen ? '' : level === 2
+    ? '<button data-open="0">Open anyway</button><button class="main" data-close>Close</button>'
+    : '<button data-close>Close</button><button data-open="1">Open privately</button><button class="main" data-open="0">Open</button>';
+  $('sfin').className = 'v' + level;
+  $('sfin').innerHTML = '<div class="sfhead">' + badge(level) + '<div><b>' + esc(o.title) + '</b><span>' + esc(o.host || 'Not a website') + '</span></div><button class="sfx" data-close aria-label="Close">&times;</button></div>' +
+    '<div class="sfsum">' + esc(o.summary) + '</div>' +
+    o.checks.map((c) => '<div class="sfrow v' + (c.state | 0) + '"><i>' + mark[c.state | 0] + '</i><div><b>' + esc(c.title) + '</b><span>' + esc(c.text) + '</span></div></div>').join('') +
+    '<div class="sfurl">' + esc(o.url) + '</div><div class="sfbtns">' + (open || '<button class="main" data-close>Close</button>') + '</div>' +
+    '<div class="sffoot">Checked by Aeronix on this PC. The address was not sent anywhere.</div>';
+  $('safety').scrollTop = 0;
+  requestAnimationFrame(() => post({ cmd: 'safety-height', h: Math.ceil($('sfin').getBoundingClientRect().height) + 2 }));
+};
+// Shown before developer tools open, where scammers ask people to paste code.
+let devTimer = 0;
+window.showDevWarn = () => {
+  window.reset();
+  mode = 'devwarn'; show('devwarn');
+  $('devwarn').innerHTML = '<h3 class="v2">' + badge(2) + 'Stop! This can be a scam</h3>' +
+    '<p><b>Did someone tell you to open this and paste something?</b> Close it. What you paste here can take over your accounts and steal your logins.</p>' +
+    '<p class="q">No real company, game, streamer or support person will ever ask you to do it. These tools are for people who build websites.</p>' +
+    '<label class="never"><input type="checkbox" id="devnever"> Never show this again (Settings can bring it back)</label>' +
+    '<div class="sfbtns"><button id="devno" class="main">Close</button><button id="devyes" disabled>I understand (3)</button></div>';
+  let left = 3;
+  clearInterval(devTimer);
+  devTimer = setInterval(() => {
+    const b = $('devyes');
+    if (!b || mode !== 'devwarn') { clearInterval(devTimer); return; }
+    left -= 1;
+    b.textContent = left > 0 ? 'I understand (' + left + ')' : 'I understand, open';
+    if (left <= 0) { b.disabled = false; clearInterval(devTimer); }
+  }, 1200);
+  $('devno').onclick = () => post({ cmd: 'close' });
+  $('devyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'devtools-ok', never: $('devnever').checked }); };
+};
+// "Close the browser?", for X and Alt+F4.
+window.showClose = (tabs) => {
+  window.reset();
+  mode = 'closeask'; show('closeask');
+  $('closeask').innerHTML = '<h3>Close Aeronix Browser?</h3><p>' + (tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>' +
+    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label>' +
+    '<div class="sfbtns"><button id="stay" class="main">Keep browsing</button><button id="closeyes">Close</button></div>';
+  $('stay').onclick = () => post({ cmd: 'close' });
+  $('closeyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'close-ok', never: $('closenever').checked }); };
+  setTimeout(() => { if (mode === 'closeask') $('stay').focus(); }, 30);
+};
+$('safety').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !e.isTrusted) return;
+  if (b.hasAttribute('data-open')) post({ cmd: 'safety-open', private: b.dataset.open === '1' });
+  else post({ cmd: 'close' });
+});
 window.showQr = (o) => {
   mode = 'qr'; show('qr');
   // The picture is drawn by the browser itself from numbers only; the address is plain text.
@@ -374,7 +474,7 @@ $('pc').onclick = () => post({ cmd: 'close' });
 const save = () => post({ cmd: 'prompt-ok', orig, title: $('pt').value, url: $('pu').value });
 $('ps').onclick = save;
 $('prompt').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') post({ cmd: 'close' }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' || (mode === 'tabs' && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a')) post({ cmd: 'close' }); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 post({ cmd: 'ready' });
 </script>

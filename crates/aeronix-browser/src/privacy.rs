@@ -49,6 +49,18 @@ fn is_google(host: &str) -> bool {
     host.strip_prefix("google.").is_some_and(|end| end.len() <= 6 && end.split('.').all(|p| (2..=3).contains(&p.len())))
 }
 
+/// Where a link really leads, whatever the switches say: for saving it.
+pub fn real(address: &str) -> String {
+    let mut here = address.to_string();
+    for _ in 0..3 {
+        match unwrapped(&here).filter(|next| next.len() < here.len()) {
+            Some(next) => here = next,
+            None => break,
+        }
+    }
+    here
+}
+
 fn web(address: &str) -> Option<String> {
     let u = Url::parse(address).ok()?;
     (matches!(u.scheme(), "http" | "https") && u.host_str().is_some() && !crate::pages::is_internal(u.as_str())).then(|| u.to_string())

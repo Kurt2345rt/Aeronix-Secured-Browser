@@ -196,11 +196,8 @@ impl App {
                 }
             }
             "find" => self.open_find(),
-            "devtools" => {
-                if let Some(t) = self.active_tab() {
-                    t.view.open_devtools();
-                }
-            }
+            "devtools" => self.ask_devtools(),
+
             "fullscreen" => self.toggle_fullscreen(),
             "screenshot" => self.screenshot(),
             "copy-link" => {}
