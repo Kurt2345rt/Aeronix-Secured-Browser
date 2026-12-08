@@ -125,6 +125,8 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         js(&window.side, "ipc.postMessage(JSON.stringify({cmd: 'panel', name: 'control'})), ''").await;
         let opened = wait(|| window.gx.borrow().open).await;
         check(ok && opened, "the sidebar opens its control panel", String::new());
+        pause(1500).await;
+        check(room(&window, 48 + 292), "the page keeps its room beside the sidebar", widths(&window));
         let Some(home) = window.new_tab(None) else {
             println!("FAIL no tab could open in gaming mode");
             std::process::exit(1);
@@ -158,6 +160,9 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         let ok = wait(|| window.gx.borrow().open && window.side_box.children().len() > 1).await;
         check(ok, "a website can be added to the sidebar and opened", format!("{}", window.side_box.children().len()));
 
+        pause(2500).await;
+        check(room(&window, 48 + 400), "a sidebar app takes only its own panel", widths(&window));
+
         // The tab limit.
         window.browser.store.borrow_mut().set("gx_ram", &json!(512));
         let mut opened = 0;
@@ -177,6 +182,15 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         println!("{} problem(s)", failed.get());
         std::process::exit(if failed.get() == 0 { 0 } else { 1 });
     });
+}
+
+fn widths(window: &Window) -> String {
+    format!("sidebar={} page={} window={}", window.side.allocated_width(), window.stack.allocated_width(), window.window.allocated_width())
+}
+
+/// The sidebar is exactly as wide as it should be, and the page has the rest.
+fn room(window: &Window, sidebar: i32) -> bool {
+    window.side.allocated_width() == sidebar && window.stack.allocated_width() >= window.window.allocated_width() - sidebar - 20
 }
 
 fn describe(tab: &Tab) -> String {
