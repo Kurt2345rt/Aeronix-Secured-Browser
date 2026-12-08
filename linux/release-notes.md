@@ -1,21 +1,15 @@
 **Early test version.** It passes its own tests on Ubuntu 24.04, but people have used it very little so far.
 
-## New in 0.4.1
+## New in 0.4.2
 
-- A new logo
-- Aeronix Graphite is now the default theme, and the blue one is called Aeronix Blue
-- The Shields button takes turns showing the shield and the number blocked; point at it to see the number
-- More room on the new tab page in big windows, and gaming mode reads "Aeronix Gaming Browser"
-- White icons of websites you add to the gaming sidebar can now be seen
-
-The newest features (casting, the link safety card, performance mode and so on) are in the Windows browser only for now.
+Nothing changes for Linux. This build keeps the Linux file in step with Aeronix 1.6.2, whose new features (deep scan, typing sound fixes) are in the Windows browser only.
 
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
 1. Download the `.deb` file below.
 2. Open a terminal and run:
 
-       sudo apt install ~/Downloads/aeronix-browser_0.4.1_amd64.deb
+       sudo apt install ~/Downloads/aeronix-browser_0.4.2_amd64.deb
 
 3. Open **Aeronix Browser** from your apps.
 
