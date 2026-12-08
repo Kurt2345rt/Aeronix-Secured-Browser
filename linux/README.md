@@ -1,6 +1,13 @@
 # Aeronix Browser for Linux (early test version)
 
-## Install (Ubuntu 24.04 or similar)
+It uses the same screens as the Windows browser. It is open source (see **Licence** below).
+
+## Install (Ubuntu 24.04 or newer)
+
+1. Download the `.deb` file from the Linux release on this project's **Releases** page.
+2. In a terminal, from your Downloads folder: `sudo apt install ./aeronix-browser_0.2.0_amd64.deb`
+
+## Or build it yourself
 
 1. Install Rust from <https://rustup.rs>.
 2. Install the libraries:
@@ -13,22 +20,47 @@
 
 ## What it does
 
+- Tab strip, toolbar, bookmarks bar and new tab page like Windows.
 - Warns about fake and look-alike addresses.
 - Blocks the built-in list of ad and tracker networks.
 - Changes `http` addresses to `https`.
 - Removes tracking parts from links you click.
 - Blocks popups you did not click, and refuses camera, microphone and location requests.
-- Blocks other companies' cookies.
-- Runs web pages in a sandbox.
+- Blocks other companies' cookies and runs web pages in a sandbox.
 - Private windows that keep nothing.
-- Tabs and downloads.
+- Bookmarks, history, downloads and a few settings.
+
+## Gaming mode (Ctrl+Shift+G)
+
+- Sidebar with chat and media apps, and your own websites.
+- CPU limit (needs systemd, as Ubuntu has) and memory limit.
+- Background tabs sleep, and a tab limit.
+- Mute, cache cleaner, themes, notes, screenshot and mini games.
 
 ## Not there yet
 
-Saved passwords, bookmarks, history, settings, downloaded ad and phishing lists, and a ready-made
-package.
+Compared with Windows: saved passwords, downloaded ad and phishing lists, the blocked-item counter,
+the full settings page, tab groups, dragging a tab out into its own window, widgets, the network
+limit, typing sounds, pop-out video and memory use per tab.
+
+## Licence
+
+Copyright (C) 2026 Kurt Eronn Martin.
+
+The Linux version is open source under the [GNU General Public License, version 3](LICENSE). That
+covers the files that build it:
+
+- everything in `linux/`
+- in `crates/aeronix-browser/ui/`: `chrome.html`, `newtab.html`, `gaming.html`, `overlay.html`,
+  `warning.html`, `arcade.html`, `common.css`, `widgets.js` and `widgets.css`
+- `crates/aeronix-core/src/webcheck.rs`
+- `assets/logo.png`
+
+Everything else in this project, including the Windows and Android versions, is **not** open source.
+The Rust libraries it uses keep their own licences.
 
 ## How tested it is
 
 GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. Nobody has used it by hand
-on a real Linux desktop yet, and downloads are not covered by the test.
+on a real Linux desktop yet. Downloads, menus and the sidebar apps' sign-in are not covered by the
+test.

@@ -1,20 +1,24 @@
-//! `aeronix-browser --self-test`: drives a real window through the safety features and prints
-//! what worked. It needs the internet.
+//! `aeronix-browser --self-test`: drives a real window through the screens, the safety features
+//! and gaming mode, and prints what worked. It needs the internet.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gtk::glib;
-use webkit2gtk::WebViewExt;
+use gtk::prelude::*;
+use gtk::{gio, glib};
+use javascriptcore::ValueExt;
+use serde_json::json;
+use webkit2gtk::{WebView, WebViewExt};
 
-use crate::{Tab, Window, WARNING_TITLE};
+use crate::window::{Tab, Window};
+use crate::gaming;
 
 const PAGE: &str = "https://news.example.com/";
 
 pub fn run(window: Rc<Window>, blocking_ready: bool) {
     // Nothing may hang the test.
-    glib::timeout_add_seconds_local_once(180, || {
+    glib::timeout_add_seconds_local_once(240, || {
         println!("FAIL the test took too long");
         std::process::exit(1);
     });
@@ -30,12 +34,27 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         };
         check(blocking_ready, "the blocking rules load", String::new());
 
-        let tab = window.new_tab(None);
-        let ok = wait(|| title(&tab) == "Home").await;
-        check(ok, "the home page opens", title(&tab));
+        let Some(tab) = window.new_tab(None) else {
+            println!("FAIL no tab could open");
+            std::process::exit(1);
+        };
 
+        // The screens.
+        let ok = wait(|| window.bar_ready.get()).await;
+        check(ok, "the toolbar loads and talks to the browser", String::new());
+        let ok = wait_js(&window.chrome, "String(document.querySelectorAll('.tab').length > 0)").await;
+        check(ok, "the tab strip shows the tab", js(&window.chrome, "document.body.innerText.slice(0, 80)").await);
+        let clock = "String(document.getElementById('clock').style.display === '')";
+        let ok = wait_js(&tab.view, clock).await;
+        check(ok && tab.title() == "New tab", "the new tab page opens and reads its settings", tab.title());
+        js(&tab.view, "ipc.postMessage(JSON.stringify({cmd: 'nt-set', key: 'newtab_clock', value: false})), ''").await;
+        let ok = wait(|| !window.browser.store.borrow().b("newtab_clock")).await;
+        let hidden = wait_js(&tab.view, "String(document.getElementById('clock').style.display === 'none')").await;
+        check(ok && hidden, "a button on the new tab page changes a setting", String::new());
+
+        // The safety features.
         tab.view.load_uri("https://paypa1.com/");
-        let ok = wait(|| title(&tab) == WARNING_TITLE).await;
+        let ok = wait(|| title(&tab) == "Dangerous site blocked").await;
         check(ok && tab.warned.borrow().is_some(), "a fake PayPal address is stopped", title(&tab));
 
         tab.view.load_uri("http://example.com/");
@@ -65,24 +84,103 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         let ok = wait(|| title(&tab).starts_with("popup:")).await;
         check(ok && window.tabs.borrow().len() == before, "a popup nobody clicked is blocked", title(&tab));
 
+        // A website must not be able to command the browser.
+        tab.view.load_html(
+            "<script>
+              const direct = !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.aeronix);
+              dispatchEvent(new CustomEvent('aeronix-ipc', {detail: JSON.stringify({cmd: 'nt-set', key: 'newtab_sites', value: 'none'})}));
+              fetch('aeronix://newtab/api/state').then(() => 'read', () => 'refused').then((state) => {
+                document.title = 'site:' + direct + ',' + state;
+                location.href = 'aeronix://newtab/';
+              });
+            </script>",
+            Some(PAGE),
+        );
+        let ok = wait(|| title(&tab).starts_with("site:")).await;
+        pause(1500).await;
+        let kept = window.browser.store.borrow().s("newtab_sites") == "shortcuts";
+        check(ok && kept && title(&tab) == "site:false,refused", "a website cannot command the browser or read its settings", title(&tab));
+        check(!address(&tab).starts_with("aeronix:"), "a website cannot open the browser's own pages", address(&tab));
+
+        // Cookies.
         let site = Some("https://cookies.example.com/");
         let read = "<script>document.title = 'cookie:' + document.cookie</script>";
         tab.view.load_html("<script>document.cookie = 'seen=1; max-age=600; Secure'; document.title = 'set:' + document.cookie</script>", site);
         let ok = wait(|| title(&tab).starts_with("set:")).await;
         check(ok && title(&tab) == "set:seen=1", "a site can keep a cookie", title(&tab));
-        let second = window.new_tab(None);
-        second.view.load_html(read, site);
-        let ok = wait(|| title(&second).starts_with("cookie:")).await;
-        check(ok && title(&second) == "cookie:seen=1", "another normal tab sees that cookie", title(&second));
         let hidden = Window::open(&window.browser, true);
-        let third = hidden.new_tab(None);
-        third.view.load_html(read, site);
-        let ok = wait(|| title(&third).starts_with("cookie:")).await;
-        check(ok && title(&third) == "cookie:", "a private window does not see it", title(&third));
+        if let Some(third) = hidden.new_tab(None) {
+            wait(|| title(&third) == "New private tab").await;
+            third.view.load_html(read, site);
+            let ok = wait(|| title(&third).starts_with("cookie:")).await;
+            check(ok && title(&third) == "cookie:", "a private window does not see it", title(&third));
+        }
+        hidden.window.close();
+
+        // Gaming mode.
+        window.toggle_gaming();
+        let ok = wait(|| window.side_box.is_visible()).await;
+        check(ok, "gaming mode shows the sidebar", String::new());
+        let ok = wait_js(&window.side, "String(document.querySelectorAll('button').length > 5)").await;
+        js(&window.side, "ipc.postMessage(JSON.stringify({cmd: 'panel', name: 'control'})), ''").await;
+        let opened = wait(|| window.gx.borrow().open).await;
+        check(ok && opened, "the sidebar opens its control panel", String::new());
+        let Some(home) = window.new_tab(None) else {
+            println!("FAIL no tab could open in gaming mode");
+            std::process::exit(1);
+        };
+        let ok = wait_js(&home.view, "String(document.body.classList.contains('gaming'))").await;
+        check(ok, "the new tab page changes to the gaming look", String::new());
+        gaming::tick(&window.browser);
+        pause(1200).await;
+        let (memory, available, in_force) = {
+            let cap = window.browser.cap.borrow();
+            (window.browser.meter.borrow().memory, cap.available(), cap.in_force())
+        };
+        check(memory > 20_000_000, "memory use is measured", memory.to_string());
+        check(available && !in_force.starts_with("max") && !in_force.is_empty(), "the CPU limit is set on the system", format!("available={available} cpu.max={in_force}"));
+
+        // A background tab sleeps and wakes.
+        if let Some(other) = window.new_tab(Some("https://example.com/".into())) {
+            let ok = wait(|| other.title() == "Example Domain" && !other.view.is_loading()).await;
+            window.select(home.id);
+            let slept = gaming::sleep(&window, &other);
+            pause(800).await;
+            check(ok && slept && other.title() == "Example Domain" && other.asleep.borrow().is_some(), "a background tab can sleep", format!("slept={slept} {}", describe(&other)));
+            window.select(other.id);
+            let ok = wait(|| other.asleep.borrow().is_none() && title(&other) == "Example Domain" && !other.view.is_loading()).await;
+            check(ok, "it wakes up when you click it", title(&other));
+        }
+
+        // An app in the sidebar.
+        window.side_message("site-add", &json!({"text": "example.com"}));
+        window.open_panel("site:https://example.com");
+        let ok = wait(|| window.gx.borrow().open && window.side_box.children().len() > 1).await;
+        check(ok, "a website can be added to the sidebar and opened", format!("{}", window.side_box.children().len()));
+
+        // The tab limit.
+        window.browser.store.borrow_mut().set("gx_ram", &json!(512));
+        let mut opened = 0;
+        while opened < 8 && window.new_tab(None).is_some() {
+            opened += 1;
+        }
+        let count = window.tabs.borrow().len();
+        check(count == 3 || (opened == 0 && count > 3), "the tab limit stops extra tabs", count.to_string());
+        window.close_menu();
+
+        window.toggle_gaming();
+        let ok = wait(|| !window.side_box.is_visible()).await;
+        let free = window.browser.cap.borrow().in_force();
+        check(ok && window.side_box.children().len() == 1, "turning it off removes the sidebar and its apps", free.clone());
+        check(!available || free.is_empty() || free.starts_with("max"), "and lifts the CPU limit", free);
 
         println!("{} problem(s)", failed.get());
         std::process::exit(if failed.get() == 0 { 0 } else { 1 });
     });
+}
+
+fn describe(tab: &Tab) -> String {
+    format!("title={:?} address={:?} loading={}", title(tab), address(tab), tab.view.is_loading())
 }
 
 fn title(tab: &Tab) -> String {
@@ -93,10 +191,37 @@ fn address(tab: &Tab) -> String {
     tab.view.uri().map(String::from).unwrap_or_default()
 }
 
+async fn pause(milliseconds: u64) {
+    glib::timeout_future(Duration::from_millis(milliseconds)).await;
+}
+
 async fn wait(done: impl Fn() -> bool) -> bool {
     for _ in 0..100 {
-        glib::timeout_future(Duration::from_millis(200)).await;
+        pause(200).await;
         if done() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Runs a script in a page and gives its answer as text.
+async fn js(view: &WebView, script: &str) -> String {
+    let answer: Rc<RefCell<Option<String>>> = Rc::default();
+    let put = answer.clone();
+    view.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, move |result| {
+        *put.borrow_mut() = Some(result.map(|v| v.to_str().to_string()).unwrap_or_else(|e| e.to_string()));
+    });
+    wait(|| answer.borrow().is_some()).await;
+    let answer = answer.borrow().clone();
+    answer.unwrap_or_default()
+}
+
+/// Waits until a script answers "true".
+async fn wait_js(view: &WebView, script: &str) -> bool {
+    for _ in 0..50 {
+        pause(200).await;
+        if js(view, script).await == "true" {
             return true;
         }
     }

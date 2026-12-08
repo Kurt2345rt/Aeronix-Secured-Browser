@@ -6,7 +6,23 @@ use std::collections::BTreeSet;
 #[path = "../../crates/aeronix-core/src/webcheck.rs"]
 mod webcheck;
 
-const SEARCH: &str = "https://www.google.com/search?q=";
+/// Search engines: key, name, address the words are added to.
+pub const ENGINES: &[(&str, &str, &str)] = &[
+    ("google", "Google", "https://www.google.com/search?q="),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
+    ("brave", "Brave Search", "https://search.brave.com/search?q="),
+    ("bing", "Bing", "https://www.bing.com/search?q="),
+    ("startpage", "Startpage", "https://www.startpage.com/sp/search?query="),
+];
+
+pub fn engine(key: &str) -> (&'static str, &'static str, &'static str) {
+    ENGINES.iter().copied().find(|e| e.0 == key).unwrap_or(ENGINES[0])
+}
+
+/// The host of a web address, or an empty string.
+pub fn host_of(address: &str) -> String {
+    url::Url::parse(address).ok().filter(|u| matches!(u.scheme(), "http" | "https")).and_then(|u| u.host_str().map(str::to_lowercase)).unwrap_or_default()
+}
 
 /// Parts of a link that only tell advertisers where you clicked (and anything starting "utm_").
 pub const TRACKING: &[&str] = &[
@@ -56,8 +72,8 @@ pub fn clean(address: &str) -> String {
     }
 }
 
-/// What was typed: an address, or words to search for.
-pub fn address_for(typed: &str) -> String {
+/// What was typed: an address, or words to search for with the chosen engine.
+pub fn address_for(typed: &str, search: &str) -> String {
     let text = typed.trim();
     let lower = text.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -74,7 +90,7 @@ pub fn address_for(typed: &str) -> String {
         return clean(&format!("{scheme}://{text}"));
     }
     let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
-    format!("{SEARCH}{words}")
+    format!("{}{words}", engine(search).2)
 }
 
 /// The blocking rules in WebKit's own format: use HTTPS, and stop other companies' ads and trackers.
@@ -122,10 +138,10 @@ mod tests {
 
     #[test]
     fn typed_text_becomes_an_address_or_a_search() {
-        assert_eq!(address_for("example.com/a"), "https://example.com/a");
-        assert_eq!(address_for("localhost:8080"), "http://localhost:8080");
-        assert_eq!(address_for("what is rust"), format!("{SEARCH}what+is+rust"));
-        assert_eq!(address_for("javascript:alert(1)"), format!("{SEARCH}javascript%3Aalert%281%29"));
+        assert_eq!(address_for("example.com/a", "google"), "https://example.com/a");
+        assert_eq!(address_for("localhost:8080", "google"), "http://localhost:8080");
+        assert_eq!(address_for("what is rust", "google"), "https://www.google.com/search?q=what+is+rust");
+        assert_eq!(address_for("javascript:alert(1)", "duckduckgo"), "https://duckduckgo.com/?q=javascript%3Aalert%281%29");
     }
 
     #[test]
