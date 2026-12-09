@@ -61,6 +61,8 @@ pub struct Shared {
     pub gpc: AtomicBool,
     pub dnt: AtomicBool,
     pub site_off: RwLock<HashSet<String>>,
+    /// Hosts whose pages run no scripts.
+    pub no_scripts: RwLock<HashSet<String>>,
     pub total_blocked: AtomicU64,
     pub guard: crate::guard::Guard,
     pub privacy: crate::privacy::Switches,
@@ -68,7 +70,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(enabled: bool, off: &[String]) -> Arc<Shared> {
-        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), site_off: RwLock::new(off.iter().cloned().collect()), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
+        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), site_off: RwLock::new(off.iter().cloned().collect()), no_scripts: Default::default(), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
     }
 
     /// Copies the Redirect Guard switch and site lists from the settings.
@@ -195,6 +197,19 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
             Ok(())
         }));
 
+        // Scripts are switched on or off for each page as it starts, by the site's own setting.
+        let scripts = shared_frames.clone();
+        let pages = NavigationStartingEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, args: Option<ICoreWebView2NavigationStartingEventArgs>| {
+            let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+            let mut uri = PWSTR::null();
+            args.Uri(&mut uri)?;
+            let blocked = scripts.no_scripts.read().unwrap().contains(&host_of(&take_pwstr(uri)));
+            sender.Settings()?.SetIsScriptEnabled(!blocked)?;
+            Ok(())
+        }));
+        let mut page_token = 0i64;
+        webview.add_NavigationStarting(&pages, &mut page_token)?;
+
         // Ad frames are stopped before they load.
         let (frame_shared, frame_stats) = (shared_frames, stats_frames);
         let frames = NavigationStartingEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, args: Option<ICoreWebView2NavigationStartingEventArgs>| {
@@ -224,6 +239,10 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
 /// malicious-site and download reputation checks keep working. All webviews must use the same text.
 pub fn browser_args(s: &crate::store::Settings) -> String {
     let mut args = vec!["--disable-features=msWebOOUI,msPdfOOUI".to_string(), "--no-pings".into(), "--disable-domain-reliability".into()];
+    // Cookies set by other companies inside a page are refused, as in Brave.
+    if s.b("block_3p_cookies") {
+        args.push("--test-third-party-cookie-phaseout".into());
+    }
     if s.b("webrtc_protect") {
         args.push("--force-webrtc-ip-handling-policy=default_public_interface_only".into());
     }
@@ -269,7 +288,7 @@ pub const CONTENT_JS: &str = r#"
     for (const P of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
       if (!P) continue;
       const gp = P.prototype.getParameter;
-      P.prototype.getParameter = function (p) { if (p === 37445) return 'Thoren'; if (p === 37446) return 'Thoren Graphics'; return gp.call(this, p); };
+      P.prototype.getParameter = function (p) { if (p === 37445) return 'Google Inc. (Intel)'; if (p === 37446) return 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'; return gp.call(this, p); };
     }
     try { Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => 4, configurable: true }); } catch (e) {}
     try { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8, configurable: true }); } catch (e) {}

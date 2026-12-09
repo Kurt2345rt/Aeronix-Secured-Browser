@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, RwLock};
 use std::time::{Duration, SystemTime};
 
@@ -20,6 +21,9 @@ const LISTS: [(&str, &str); 2] = [
     ("easylist.txt", "https://easylist.to/easylist/easylist.txt"),
     ("easyprivacy.txt", "https://easylist.to/easylist/easyprivacy.txt"),
 ];
+/// Hides "accept cookies" boxes. EasyList Cookie, CC BY 3.0.
+const COOKIE_LIST: (&str, &str) = ("cookies.txt", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt");
+static COOKIE_BANNERS: AtomicBool = AtomicBool::new(false);
 const MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 
 struct Loaded {
@@ -31,10 +35,31 @@ struct Loaded {
 
 static LOADED: LazyLock<RwLock<Option<Loaded>>> = LazyLock::new(Default::default);
 /// When the files behind `LOADED` were written, so a window notices another window's update.
-static STAMP: Mutex<Option<SystemTime>> = Mutex::new(None);
+static STAMP: Mutex<Option<(SystemTime, bool)>> = Mutex::new(None);
 
 fn dir() -> PathBuf {
     store::browser_dir().join("lists")
+}
+
+/// The lists in use now.
+fn wanted() -> Vec<(&'static str, &'static str)> {
+    let mut lists = LISTS.to_vec();
+    if COOKIE_BANNERS.load(Ordering::Relaxed) {
+        lists.push(COOKIE_LIST);
+    }
+    lists
+}
+
+/// The setting for cookie pop-ups. A change is acted on at once, away from the window.
+pub fn set_cookie_banners(on: bool, may_download: bool) {
+    if COOKIE_BANNERS.swap(on, Ordering::Relaxed) != on {
+        std::thread::spawn(move || {
+            if may_download {
+                refresh_if_stale();
+            }
+            load();
+        });
+    }
 }
 
 /// A downloaded list is only used if it looks like one, so a captive portal's page cannot replace it.
@@ -81,8 +106,8 @@ fn build(texts: Vec<String>) -> Loaded {
 /// never called from the window's thread.
 pub fn load() {
     let dir = dir();
-    let paths: Vec<PathBuf> = LISTS.iter().map(|(name, _)| dir.join(name)).collect();
-    let stamp = paths.iter().filter_map(|p| modified(p)).max();
+    let paths: Vec<PathBuf> = wanted().iter().map(|(name, _)| dir.join(name)).collect();
+    let stamp = paths.iter().filter_map(|p| modified(p)).max().map(|t| (t, COOKIE_BANNERS.load(Ordering::Relaxed)));
     let mut last = STAMP.lock().unwrap();
     if stamp.is_none() || *last == stamp {
         return;
@@ -104,7 +129,7 @@ fn modified(p: &Path) -> Option<SystemTime> {
 /// Downloads any list that is missing or more than a day old.
 pub fn refresh_if_stale() {
     let dir = dir();
-    for (name, url) in LISTS {
+    for (name, url) in wanted() {
         let path = dir.join(name);
         if modified(&path).and_then(|t| t.elapsed().ok()).is_some_and(|age| age < MAX_AGE) {
             continue;

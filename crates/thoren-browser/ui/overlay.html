@@ -38,12 +38,12 @@ html, body { background: var(--raised); }
 #prompt { padding: 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; inset: 0; }
 #prompt h3 { margin: 0 0 12px; font-size: 14px; }
 label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4px; }
-.field { width: 100%; height: 34px; padding: 0 11px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); outline: 0; user-select: text; }
+.field { width: 100%; height: 34px; padding: 0 11px; border-radius: 6px; background: var(--field); border: 1px solid var(--line); outline: 0; user-select: text; }
 .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.btn { height: 32px; padding: 0 16px; border-radius: 9px; background: var(--hover); font-weight: 600; }
+.btn { height: 32px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line); background: var(--hover); font-weight: 600; }
 .btn:hover { filter: brightness(1.15); }
-.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary { border-color: #eeb42b; background: #eeb42b; color: #1c1400; }
 #find { inset: 0; display: none; align-items: center; gap: 4px; padding: 0 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; }
 #find input { flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; background: transparent; user-select: text; font-size: 13.5px; padding: 0 6px; }
 #count { color: var(--muted); font-size: 12px; min-width: 52px; text-align: right; padding-right: 4px; }
@@ -103,56 +103,78 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 @keyframes scan { to { top: 100%; } }
 
 /* A small question in the corner: save a password, translate a page. */
-#ask, #link, #qr { padding: 14px 16px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
-#ask h3 { margin: 0 0 6px; font-size: 14px; }
-#ask p { margin: 0; color: var(--sub); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-#ask .btns { position: absolute; right: 16px; bottom: 14px; margin: 0; }
+#link, #qr { padding: 14px 16px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
 /* What Thoren found out about a link. */
 /* A verdict's colour: green nothing found, amber careful, red dangerous. */
 .v0 { --v: #2ecc8f; } .v1 { --v: #ffb547; } .v2 { --v: #ff5d6e; }
-.badge { flex: none; width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--v); background: color-mix(in srgb, var(--v) 18%, transparent); }
-.badge svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-#link { display: none; padding: 12px 14px; gap: 12px; align-items: flex-start; background: color-mix(in srgb, var(--v) 9%, var(--raised)); }
+/* One calm look for everything Thoren says: a flat surface, a thin border, plain buttons. */
+:root { --gold: #eeb42b; --gold-hi: #f7c451; --on-gold: #1c1400; }
+.badge { flex: none; width: 20px; height: 20px; display: flex; color: var(--v); }
+.badge svg { width: 20px; height: 20px; }
+.brand { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.brand img { width: 16px; height: 16px; }
+.brand span { flex: 1; min-width: 0; }
+.nbtn { height: 32px; min-width: 84px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--hover); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; outline: 0; transition: background-color .12s; }
+.nbtn:hover:enabled { background: color-mix(in srgb, var(--hover), var(--text) 9%); }
+.nbtn.go { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+.nbtn.go:hover:enabled { border-color: var(--gold-hi); background: var(--gold-hi); }
+.nbtn:disabled { background: transparent; color: var(--muted); cursor: default; }
+/* The focus ring is for the keyboard only. */
+.sfx { outline: 0; }
+.keys .nbtn:focus-visible, .keys .sfx:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#link { display: none; padding: 12px 14px; gap: 11px; align-items: flex-start; background: var(--raised); }
 #link > div:last-child { min-width: 0; flex: 1; }
-#link b { display: block; font-size: 13px; color: var(--v); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#link p { margin: 3px 0 0; font-size: 12px; line-height: 1.4; color: var(--sub); max-height: 34px; overflow: hidden; }
+#link b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#link p { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--sub); max-height: 34px; overflow: hidden; }
 #link small { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-#safety { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow-y: auto; scrollbar-width: thin; }
-#sfin { padding: 14px 16px 12px; }
-.sfhead { display: flex; align-items: center; gap: 12px; }
-.sfhead > div:nth-child(2) { flex: 1; min-width: 0; }
-.sfhead b { display: block; font-size: 15px; color: var(--v); }
-.sfhead span { display: block; font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sfx { width: 28px; height: 28px; border-radius: 14px; color: var(--sub); font-size: 18px; }
-.sfx:hover { background: var(--hover); }
-.sfsum { margin: 12px 0 8px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; background: color-mix(in srgb, var(--v) 12%, transparent); }
-.sfrow { display: flex; gap: 10px; padding: 6px 0; }
-.sfrow i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 9px; font-style: normal; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; color: var(--v); background: color-mix(in srgb, var(--v) 20%, transparent); }
-.sfrow.v3 { --v: #7aa2ff; }
-.sfrow b { display: block; font-size: 12px; }
+/* The link report. */
+#safety { background: var(--raised); border: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+#sfin { padding: 12px 16px 14px; }
+.sfx { width: 26px; height: 26px; margin: -2px -6px -2px 0; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--sub); }
+.sfx svg { width: 14px; height: 14px; }
+.sfx:hover { background: var(--hover); color: var(--text); }
+.sfhead { display: flex; align-items: flex-start; gap: 11px; margin-top: 12px; }
+.sfhead .badge { margin-top: 1px; }
+.sfhead > div:last-child { flex: 1; min-width: 0; }
+.sfhead b { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.sfhead span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfsum { margin: 10px 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--sub); }
+.sfchecks { border: 1px solid var(--line); border-radius: 8px; }
+.sfrow { display: flex; gap: 10px; padding: 8px 11px; }
+.sfrow + .sfrow { border-top: 1px solid var(--line); }
+.sfrow i { flex: none; width: 14px; margin-top: 1px; font-style: normal; font-size: 12px; font-weight: 700; text-align: center; color: var(--v); }
+.sfrow.v3 { --v: #8fb0ff; }
+.sfrow b { display: block; font-size: 12px; font-weight: 600; }
 .sfrow span { display: block; font-size: 11.5px; line-height: 1.45; color: var(--sub); }
-.sfurl { margin: 6px 0 10px; padding: 7px 10px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); font-size: 11px; line-height: 1.55; color: var(--muted); word-break: break-all; max-height: 104px; overflow-y: auto; scrollbar-width: thin; user-select: text; }
-.sfdeep { display: block; width: 100%; height: 32px; margin: 0 0 8px; border-radius: 16px; border: 1px solid var(--accent); font-weight: 600; font-size: 12px; }
-.sfdeep:hover:enabled { background: var(--hover); }
-.sfdeep:disabled { opacity: 0.65; }
+.sfurl { margin: 10px 0; padding: 7px 10px; border-radius: 6px; background: var(--field); border: 1px solid var(--line); font: 11px/1.55 "Cascadia Mono", Consolas, monospace; color: var(--sub); word-break: break-all; max-height: 104px; overflow-y: auto; scrollbar-width: thin; user-select: text; }
+.sfdeep { display: block; width: 100%; margin-bottom: 8px; }
 .sfbtns { display: flex; gap: 8px; }
-.sfbtns button { flex: 1; height: 32px; border-radius: 16px; background: var(--hover); font-weight: 600; font-size: 12px; }
-.sfbtns button:hover { filter: brightness(1.2); }
-.sfbtns .main { background: var(--accent); color: var(--on-accent); }
-.sffoot { margin-top: 9px; font-size: 10.5px; color: var(--muted); text-align: center; }
-/* The warning before developer tools. */
-#devwarn { box-sizing: border-box; inset: 0; padding: 18px 20px; background: var(--raised); border: 2px solid #ff5d6e; border-radius: 12px; overflow: hidden; }
-#devwarn h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 12px; font-size: 20px; color: #ff5d6e; }
-#devwarn p { margin: 0 0 10px; font-size: 13px; line-height: 1.55; }
-#devwarn p.q { color: var(--sub); font-size: 12px; }
-#devwarn .sfbtns { margin-top: 16px; }
-#devwarn button:disabled { opacity: .45; }
-.never { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sub); cursor: pointer; }
-.never input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
-#closeask { box-sizing: border-box; inset: 0; padding: 20px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-#closeask h3 { margin: 0 0 8px; font-size: 17px; }
-#closeask p { margin: 0 0 14px; font-size: 13px; color: var(--sub); }
-#closeask .sfbtns { margin-top: 16px; }
+.sfbtns .nbtn { flex: 1; min-width: 0; padding: 0 8px; }
+.sffoot { margin-top: 10px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+/* Questions and warnings. */
+#ask, #closeask, #devwarn { inset: 0; padding: 0; overflow: hidden auto; scrollbar-width: thin; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); }
+.nin { padding: 12px 16px 14px; animation: ntIn .16s var(--ease); }
+@keyframes ntIn { from { opacity: 0; transform: translateY(-4px); } }
+/* The buttons of a centred card stay on its bottom edge. */
+#closeask .nt, #devwarn .nt { min-height: 100%; display: flex; flex-direction: column; }
+#closeask .nin, #devwarn .nin { flex: 1; }
+.nhead { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
+.nhead > svg { width: 19px; height: 19px; color: #ff6b7a; }
+.ntitle { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.ntext { margin: 5px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
+.ntext + .ntext { margin-top: 8px; }
+.ntext b { color: var(--text); font-weight: 600; }
+#ask .ntext { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.nfoot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--raised), #000 14%); }
+.never { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-size: 12px; color: var(--sub); cursor: pointer; }
+.nin .never { margin-top: 12px; }
+.never input { width: 15px; height: 15px; margin: 0; accent-color: var(--gold); }
+.nlink { margin-right: auto; padding: 0; font-size: 12px; font-weight: 600; color: var(--gold); }
+.nlink:hover { text-decoration: underline; }
+/* The heading of a small menu that is really a notice. */
+.banner { margin: 0 0 5px; padding: 6px 10px 11px; border-bottom: 1px solid var(--line); }
+.banner b { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.banner p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--sub); overflow-wrap: anywhere; }
 #qr { text-align: center; }
 #qr h3 { margin: 0 0 10px; font-size: 14px; }
 #qr svg { width: 256px; height: 256px; border-radius: 8px; display: block; margin: 0 auto; stroke: none; }
@@ -161,7 +183,7 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 #tabs { background: var(--raised); border: 1px solid var(--line); flex-direction: column; }
 #tabs input { height: 38px; margin: 10px 10px 4px; padding: 0 12px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); outline: 0; user-select: text; flex: none; }
 #tabs input:focus { border-color: var(--accent); }
-#torg { flex: none; height: 34px; margin: 4px 10px 6px; border-radius: 17px; background: var(--accent-soft); color: var(--text); font-weight: 600; font-size: 12.5px; }
+#torg { flex: none; height: 34px; margin: 4px 10px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--text); font-weight: 600; font-size: 12.5px; }
 #torg:hover { filter: brightness(1.2); }
 #torg[hidden] { display: none; }
 #tl { flex: 1; overflow-y: auto; padding: 0 6px 6px; scrollbar-width: thin; }
@@ -175,8 +197,9 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .tr button { width: 26px; height: 26px; border-radius: 6px; color: var(--muted); flex: none; }
 .tr button:hover { background: var(--line); color: var(--text); }
 /* Soft corners on every popup. The browser cuts the window to the same curve. */
-#menu, #prompt, #find, #card, #sug, #ask, #link, #qr, #tabs { border-radius: 12px; }
-</style></head>
+#menu, #prompt, #find, #card, #sug, #link, #safety, #qr, #tabs { border-radius: 8px; }
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
 <body>
 <div id="menu" class="box"></div>
 <div id="card" class="box"></div>
@@ -211,7 +234,8 @@ window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let mode = '', orig = '', matchCase = false;
 const show = (id) => { for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $(id).style.display = id === 'find' || id === 'tabs' ? 'flex' : 'block'; };
-window.reset = () => { mode = ''; clearTimeout(splashTimer); clearTimeout(linkTimer); for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $('splash').innerHTML = ''; $('count').textContent = ''; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Tab') document.body.classList.add('keys'); });
+window.reset = () => { document.body.classList.remove('keys'); mode = ''; clearTimeout(splashTimer); clearTimeout(linkTimer); for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $('splash').innerHTML = ''; $('count').textContent = ''; };
 let splashTimer = 0, linkTimer = 0;
 window.showCard = (o) => {
   const fresh = $('card').style.display !== 'block';
@@ -272,6 +296,7 @@ function drawMenu(measure) {
     if (it.sep) return '<div class="msep"></div>';
     if (it.note) return '<div class="note">' + esc(it.note) + '</div>';
     if (it.head) return '<div class="mh">' + esc(it.head) + '</div>';
+    if (it.banner) return '<div class="banner">' + brand('Thoren') + '<b>' + esc(it.banner) + '</b>' + (it.text ? '<p>' + esc(it.text) + '</p>' : '') + '</div>';
     if (it.line) return '<div class="line ' + esc(it.tone) + '"><i></i><span>' + esc(it.line) + '</span></div>';
     if (it.zoom != null) return '<div class="zr"><span class="ic">' + svg(IC.zoom) + '</span><span class="grow">Zoom</span><button data-z="-0.1" title="Zoom out">' + svg('<path d="M5 12h14"/>') + '</button><button id="zv" data-z="0" title="Reset zoom">' + it.zoom + '%</button><button data-z="0.1" title="Zoom in">' + svg('<path d="M12 5v14M5 12h14"/>') + '</button><i class="vs"></i><button data-full title="Full screen (F11)">' + svg(IC.full) + '</button></div>';
     return '<button class="mi' + (it.danger ? ' danger' : '') + '" data-i="' + i + '"' + (it.disabled ? ' disabled' : '') +
@@ -338,10 +363,33 @@ window.showPrompt = (o) => {
   $('pt').value = o.title; $('pu').value = o.url || '';
   setTimeout(() => { $('pt').focus(); $('pt').select(); }, 30);
 };
+// Whose words these are: on top of every notification.
+const brand = (name, close) => '<div class="brand"><img src="/logo.png" alt=""><span>' + name + '</span>' +
+  (close ? '<button class="sfx" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : '') + '</div>';
+// A question or a warning: the words, then its buttons on their own strip.
+const note = (name, title, body, foot, sign) => '<div class="nt"><div class="nin">' + brand(name) + '<div class="nhead">' + (sign || '') + '<div class="ntitle">' + esc(title) + '</div></div>' + body + '</div><div class="nfoot">' + foot + '</div></div>';
 window.showAsk = (o) => {
   mode = 'ask'; show('ask');
-  $('ask').innerHTML = '<h3>' + esc(o.title) + '</h3><p>' + esc(o.text) + '</p><div class="btns">' +
-    o.buttons.map((b, i) => '<button class="btn' + (i === 0 ? ' primary' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join('') + '</div>';
+  $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>',
+    o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
+  // The window is made as tall as the words need.
+  post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
+};
+// The card behind the Update button.
+window.showUpdate = (o) => {
+  mode = 'ask'; show('ask');
+  const words = {
+    downloading: 'Downloading the update and checking its signature…',
+    ready: o.auto ? 'Downloaded and checked. It installs when you close Thoren, or restart now.' : 'Downloaded and checked. Thoren closes, installs it and opens again.',
+    failed: o.why,
+  }[o.stage] || (o.can ? 'New fixes and protections. Thoren installs only what its maker has signed.' : 'New fixes and protections. Get it from the Releases page.');
+  const main = o.stage === 'downloading' ? '<button class="nbtn go" disabled>Downloading…</button>'
+    : '<button class="nbtn go" data-cmd="update-now">' + (!o.can ? 'Open download page' : o.stage === 'ready' ? 'Restart now' : o.stage === 'failed' ? 'Try again' : 'Update now') + '</button>';
+  $('ask').innerHTML = note('Thoren Update', (o.stage === 'ready' ? 'Version ' + o.version + ' is ready' : 'Version ' + o.version + ' is available'),
+    '<p class="ntext">' + esc(words) + '</p>' + (o.can ? '<label class="never"><input type="checkbox" id="autoup"' + (o.auto ? ' checked' : '') + '> Update automatically from now on</label>' : ''),
+    '<button class="nlink" data-cmd="update-notes">What\'s new</button><button class="nbtn" data-cmd="close">Later</button>' + main);
+  if (o.can) $('autoup').onchange = (e) => { if (e.isTrusted) post({ cmd: 'update-auto', value: e.target.checked }); };
+  post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
 };
 $('ask').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && e.isTrusted) post({ cmd: b.dataset.cmd }); });
 const SHIELD = ['M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v5M12 16.500h.01', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 9.500l6 6M15 9.500l-6 6'];
@@ -364,16 +412,18 @@ window.showSafety = (o) => {
   mode = 'safety'; show('safety');
   const level = o.level | 0;
   const mark = ['\u2713', '!', '\u2715', 'i'];
+  const button = (attr, label, main) => '<button class="nbtn' + (main ? ' go' : '') + '" ' + attr + '>' + label + '</button>';
   const open = !o.canOpen ? '' : level === 2
-    ? '<button data-open="0">Open anyway</button><button class="main" data-close>Close</button>'
-    : '<button data-close>Close</button><button data-open="1">Open privately</button><button class="main" data-open="0">Open</button>';
+    ? button('data-open="0"', 'Open anyway') + button('data-close', 'Close', true)
+    : button('data-close', 'Close') + button('data-open="1"', 'Open privately') + button('data-open="0"', 'Open', true);
   $('sfin').className = 'v' + level;
-  $('sfin').innerHTML = '<div class="sfhead">' + badge(level) + '<div><b>' + esc(o.title) + '</b><span>' + esc(o.host || 'Not a website') + '</span></div><button class="sfx" data-close aria-label="Close">&times;</button></div>' +
-    '<div class="sfsum">' + esc(o.summary) + '</div>' +
+  $('sfin').innerHTML = brand('Thoren Link Check', true) +
+    '<div class="sfhead">' + badge(level) + '<div><b>' + esc(o.title) + '</b><span>' + esc(o.host || 'Not a website') + '</span></div></div>' +
+    '<div class="sfsum">' + esc(o.summary) + '</div><div class="sfchecks">' +
     o.checks.map((c) => '<div class="sfrow v' + (c.state | 0) + '"><i>' + mark[c.state | 0] + '</i><div><b>' + esc(c.title) + '</b><span>' + esc(c.text) + '</span></div></div>').join('') +
-    '<div class="sfurl">' + esc(o.url) + '</div>' +
-    (o.deep === 'ready' ? '<button class="sfdeep" data-deep>Deep scan the website\'s code</button>' : o.deep === 'running' ? '<button class="sfdeep" disabled>Reading the code…</button>' : '') +
-    '<div class="sfbtns">' + (open || '<button class="main" data-close>Close</button>') + '</div>' +
+    '</div><div class="sfurl">' + esc(o.url) + '</div>' +
+    (o.deep === 'ready' ? '<button class="nbtn sfdeep" data-deep>Deep scan the website\'s code</button>' : o.deep === 'running' ? '<button class="nbtn sfdeep" disabled>Reading the code…</button>' : '') +
+    '<div class="sfbtns">' + (open || button('data-close', 'Close', true)) + '</div>' +
     '<div class="sffoot">' + (o.deep === 'done' ? 'The code was read on this PC, not run. It can still miss new tricks.'
       : 'Checked by Thoren on this PC. The address was not sent anywhere.' + (o.deep === 'ready' ? ' A deep scan visits the site to fetch its code.' : '')) + '</div>';
   // After a deep scan, start at the top, where a new verdict shows.
@@ -385,11 +435,12 @@ let devTimer = 0;
 window.showDevWarn = () => {
   window.reset();
   mode = 'devwarn'; show('devwarn');
-  $('devwarn').innerHTML = '<h3 class="v2">' + badge(2) + 'Stop! This can be a scam</h3>' +
-    '<p><b>Did someone tell you to open this and paste something?</b> Close it. What you paste here can take over your accounts and steal your logins.</p>' +
-    '<p class="q">No real company, game, streamer or support person will ever ask you to do it. These tools are for people who build websites.</p>' +
-    '<label class="never"><input type="checkbox" id="devnever"> Never show this again (Settings can bring it back)</label>' +
-    '<div class="sfbtns"><button id="devno" class="main">Close</button><button id="devyes" disabled>I understand (3)</button></div>';
+  $('devwarn').innerHTML = note('Thoren Security', 'Stop! This can be a scam',
+    '<p class="ntext"><b>Did someone tell you to open this and paste something?</b> Close it. What you paste here can take over your accounts and steal your logins.</p>' +
+    '<p class="ntext">No real company, game, streamer or support person will ever ask you to do it. These tools are for people who build websites.</p>' +
+    '<label class="never"><input type="checkbox" id="devnever"> Never show this again (Settings can bring it back)</label>',
+    '<button id="devyes" class="nbtn" disabled>I understand (3)</button><button id="devno" class="nbtn go">Close</button>',
+    '<svg viewBox="0 0 24 24"><path d="M12 3.500L2.500 20h19zM12 10v4M12 17h.01"/></svg>');
   let left = 3;
   clearInterval(devTimer);
   devTimer = setInterval(() => {
@@ -406,9 +457,8 @@ window.showDevWarn = () => {
 window.showClose = (tabs) => {
   window.reset();
   mode = 'closeask'; show('closeask');
-  $('closeask').innerHTML = '<h3>Close Thoren Browser?</h3><p>' + (tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>' +
-    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label>' +
-    '<div class="sfbtns"><button id="stay" class="main">Keep browsing</button><button id="closeyes">Close</button></div>';
+  $('closeask').innerHTML = note('Thoren', 'Close Thoren Browser?', '<p class="ntext">' + (tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>',
+    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label><button id="closeyes" class="nbtn">Close</button><button id="stay" class="nbtn go">Keep browsing</button>');
   $('stay').onclick = () => post({ cmd: 'close' });
   $('closeyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'close-ok', never: $('closenever').checked }); };
   setTimeout(() => { if (mode === 'closeask') $('stay').focus(); }, 30);

@@ -2,7 +2,7 @@
 
 use crate::{App, Mode};
 
-const SIZE: (f64, f64) = (390.0, 188.0);
+const SIZE: (f64, f64) = (390.0, 162.0);
 
 impl App {
     pub(crate) fn ask_close(&mut self) {

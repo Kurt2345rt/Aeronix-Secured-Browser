@@ -17,6 +17,7 @@ pub struct Switches {
     pub redirects: AtomicBool,
     pub amp: AtomicBool,
     pub language: AtomicBool,
+    pub tags: AtomicBool,
 }
 
 impl Switches {
@@ -24,6 +25,13 @@ impl Switches {
         self.redirects.store(s.b("skip_redirects"), Ordering::Relaxed);
         self.amp.store(s.b("amp_redirect"), Ordering::Relaxed);
         self.language.store(s.b("language_privacy"), Ordering::Relaxed);
+        self.tags.store(s.b("clean_links"), Ordering::Relaxed);
+    }
+
+    /// The address without its tracking tags, when it has some and the switch is on.
+    pub fn untagged(&self, address: &str) -> Option<String> {
+        let wanted = self.tags.load(Ordering::Relaxed) && address.starts_with("http") && !crate::pages::is_internal(address);
+        (wanted && crate::tabtools::has_tags(address)).then(|| crate::tabtools::clean_link(address))
     }
 
     /// Where a link really leads, when it takes a detour that a switch removes.
@@ -219,6 +227,17 @@ mod tests {
         }
         let off = Switches::default();
         assert_eq!(off.straight("https://href.li/?https://example.com/"), None);
+    }
+
+    #[test]
+    fn tracking_tags_come_off_before_a_page_opens() {
+        let s = on();
+        assert_eq!(s.untagged("https://shop.test/p?id=7&utm_source=a&fbclid=b#top").as_deref(), Some("https://shop.test/p?id=7#top"));
+        // Nothing to remove: the address is left alone, so it is not loaded twice.
+        for plain in ["https://shop.test/p?id=7&&x=1", "https://shop.test/", "https://thoren.settings/?utm_source=a", "data:text/html,?utm_source=a"] {
+            assert_eq!(s.untagged(plain), None, "{plain}");
+        }
+        assert_eq!(Switches::default().untagged("https://shop.test/?fbclid=b"), None);
     }
 
     #[test]

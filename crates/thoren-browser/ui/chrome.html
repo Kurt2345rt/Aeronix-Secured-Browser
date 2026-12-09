@@ -90,6 +90,7 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #redir svg { width: 13px; height: 13px; }
 #redir.show { display: inline-flex; animation: pop var(--dur) var(--ease); }
 @media (max-width: 760px) { #redir span { display: none; } }
+#upd { display: none; flex: none; align-items: center; height: 22px; padding: 0 10px; border-radius: 6px; background: #eeb42b; color: #1c1400; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 /* The smallest window keeps its room for the address (zoom stays in the menu). */
 @media (max-width: 640px) { #zoomchip.show, .sep { display: none; } #omni { margin: 0 2px; } body.gaming #home { display: none !important; } }
 #star { width: 28px; height: 28px; }
@@ -180,7 +181,8 @@ body.column.small #newtab span { display: none; }
 body.column #tsearch { display: none !important; }
 body.column #wname { margin: 0; align-self: stretch; text-align: center; line-height: 22px; }
 body.column.small #wname { display: none; }
-</style></head>
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
 <body>
 <div id="edge"></div>
 <div id="strip">
@@ -205,6 +207,7 @@ body.column.small #wname { display: none; }
     <div id="lock"></div>
     <input id="addr" spellcheck="false" autocomplete="off">
     <button id="redir" title="Thoren stopped a pop-up or redirect. Click to see it"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg><span></span></button>
+    <button id="upd">Update</button>
     <button id="zoomchip" title="Reset zoom"></button>
     <button id="pwkey" class="icon" title="Fill your saved password" style="display:none"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/></svg></button>
     <button id="star" class="icon" title="Save this page (Ctrl+D bookmarks it)"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button>
@@ -413,6 +416,9 @@ function render() {
   $('addr').placeholder = 'Search with ' + S.engineName + ' or enter an address';
   $('star').className = 'icon' + (S.bookmarked ? ' on' : '');
   $('star').style.display = t.display && t.secure !== 'thoren' ? '' : 'none';
+  const up = $('upd');
+  up.style.display = S.newVersion ? 'inline-flex' : 'none';
+  up.title = 'Thoren Browser ' + (S.newVersion || '') + ' is available';
   const rd = $('redir'), rdShown = rd.classList.contains('show');
   if (rdShown !== S.redirects > 0) rd.classList.toggle('show', S.redirects > 0);
   rd.lastElementChild.textContent = S.redirects > 1 ? S.redirects + ' pop-ups blocked' : 'Pop-up blocked';
@@ -727,6 +733,7 @@ $('reload').onclick = () => { const t = S && S.tabs.find((x) => x.id === S.activ
 $('home').onclick = () => post({ cmd: 'home' });
 $('star').onclick = () => { const r = $('star').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'star', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('zoomchip').onclick = () => post({ cmd: 'zoom', delta: 0 });
+$('upd').onclick = () => post({ cmd: 'update-get' });
 $('redir').onclick = () => { const r = $('redir').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'redirect', x: r.left, y: r.bottom + 6 }); };
 $('shields').onclick = () => post({ cmd: 'drawer', name: 'shields' });
 // Tells the browser where the maximize button is, so Windows can offer its window layouts there.

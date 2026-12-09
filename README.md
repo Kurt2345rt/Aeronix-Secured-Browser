@@ -24,6 +24,7 @@ The browser and its installer are written to `dist\`.
 |---|---|
 | `crates/thoren-browser` | the browser |
 | `crates/thoren-core` | the engine shared with Thoren Antivirus: download and site checks |
+| `crates/feedtool` | `FeedTool.exe`: makes the maker's release key and signs releases |
 | `crates/thoren-browser-setup` | the installer and uninstaller |
 | `crates/thoren-app/ui` | the look the installer shares with Thoren Antivirus |
 | `assets` | logo and icon |
@@ -54,6 +55,10 @@ The browser and its installer are written to `dist\`.
 - **Asks before closing** with X or Alt+F4 (can be switched off).
 - **Windows 11 layouts:** rest the pointer on the maximize button.
 - **Extensions** (off by default): add an unzipped extension folder. The Chrome Web Store cannot install into Thoren, and some extensions will not work.
+- **Signed updates (Windows):** when a newer version is out, an **Update** button appears. **Update automatically** is off unless you turn it on. Thoren installs only a file signed with the maker's release key, so a release put up by someone else is ignored. It works for copies installed with `ThorenBrowserSetup.exe`.
+- **Cookie notices:** most cookie boxes are hidden, using the EasyList Cookie list. They are hidden, not answered. Turn it off in Settings.
+- **Per-site controls:** block a site's scripts, or have its cookies and data forgotten when you close it. Forgetting can miss data kept under some of a site's other addresses.
+- **Copy Guard:** warns when a page tries to put a dangerous command on your clipboard.
 - **Shields:** network-level ad and tracker blocking with **EasyList** and **EasyPrivacy**, matched by Brave's open-source ad-block engine, on top of Thoren's own list of about 260 networks and Edge tracking prevention. Requests and ad frames are stopped before they leave the PC, empty ad boxes are hidden, and YouTube video ads are skipped (YouTube changes often, so this part can fall behind). The lists are downloaded from easylist.to and refreshed daily; until the first download only the built-in list is used. Shields can be turned off per site.
 - **Pop-up ads:** on every site, a page may open another site only for a link you click, or to sign in, pay or share. Anything else is stopped, with **Open it anyway** in the address bar. Sites that open their own pages in new windows still can.
 - **Redirect Guard:** stops a page from sending your tab to advertising: to ad networks and listed ad addresses, to addresses that look like ad tracking, or right after it opened a window. A site seen using a redirect network, or one you choose, is *guarded*: nothing leaves it (redirect, server redirect or pop-up) without your say. A chip in the address bar shows what was stopped, with **Open it anyway** and **Allow pop-ups and redirects here**. Addresses you type, bookmarks and back/forward are never held.
@@ -137,4 +142,4 @@ Thoren Browser is free software under the [GNU General Public License, version 3
 
 The only official downloads are on this project's **Releases** page. A copy from anywhere else may be fake.
 
-Other people's work keeps its own licence, including Microsoft Edge WebView2, [adblock-rust](https://github.com/brave/adblock-rust) by Brave (MPL 2.0), the [EasyList and EasyPrivacy](https://easylist.to/) block lists (downloaded while the browser runs, not part of this repository), [Slint](https://slint.dev/) (used by the installer) and the other Rust libraries listed in `Cargo.lock`.
+Other people's work keeps its own licence, including Microsoft Edge WebView2, [adblock-rust](https://github.com/brave/adblock-rust) by Brave (MPL 2.0), the [EasyList, EasyPrivacy](https://easylist.to/) and EasyList Cookie (CC BY 3.0) block lists (downloaded while the browser runs, not part of this repository), [Slint](https://slint.dev/) (used by the installer) and the other Rust libraries listed in `Cargo.lock`.

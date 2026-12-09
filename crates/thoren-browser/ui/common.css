@@ -11,6 +11,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+img[src$="logo.png"] { -webkit-user-drag: none; user-select: none; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }

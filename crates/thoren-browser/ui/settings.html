@@ -131,7 +131,8 @@ mark { background: var(--accent-soft); color: var(--accent-2); border-radius: 3p
 }
 .row .t span.secret { font-family: Consolas, monospace; letter-spacing: .5px; color: var(--text); user-select: text; overflow-wrap: anywhere; }
 .row .t span.also { color: #ffb547; }
-</style></head>
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
 <body>
 <nav id="nav"></nav>
 <main><div class="wrap">
@@ -295,10 +296,12 @@ const PAGES = {
       tog('popup_guard', 'Block pop-up ads', 'A site may open another site only for a link you click, or to sign in or pay'),
       tog('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising. On sites that use redirect networks, nothing leaves the site without asking you'),
       tog('overlay_guard', 'Remove invisible click traps', 'Deletes see-through layers over a page that turn any click into an ad'),
+      S.win ? tog('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes, using the EasyList Cookie list. Applies to pages you open next') : '',
+      tog('copy_guard', 'Copy Guard', 'Stops a page from quietly copying a command for you to paste, a common scam. Applies to new tabs'),
       tog('https_only', 'Upgrade to HTTPS', 'Open the secure version of every site, ask before using an insecure one'),
       tog('fingerprint', 'Block fingerprinting', 'Adds noise to canvas, audio and graphics details that trackers use. Applies to new tabs'),
       tog('site_watch', 'Thoren Site Watch', 'Warns before phishing, scam and malware sites'),
-      tog('update_lists', 'Update block lists', 'Downloads EasyList, EasyPrivacy and the Phishing.Database list once a day'),
+      tog('update_lists', 'Update block lists', 'Downloads EasyList, EasyPrivacy, EasyList Cookie and the Phishing.Database list once a day'),
       tog('send_gpc', 'Send Global Privacy Control', 'Tells sites not to sell or share your data'),
       tog('send_dnt', 'Send Do Not Track', 'An older request that some sites still respect')) +
       '<h2>Pop-ups and redirects, your own choices</h2><div class="card"><div class="u" data-kw="redirect popup popunder sites block allow">' + (redirs.length ? '<div class="chips">' + redirs.map(([h, what]) => '<span class="chip">' + esc(h) + ' - ' + what + '<button data-rmredir="' + esc(h) + '" title="Remove">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields panel or right-click a tab to choose for a site.</div>') + '</div></div>' +
@@ -316,6 +319,8 @@ const PAGES = {
         S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
         S.win ? row('Keep history for', 'Older visits are deleted when the browser starts', seg('history_keep', [['forever', 'Forever'], ['3months', '3 months'], ['month', '1 month'], ['week', '1 week'], ['day', '1 day']])) : tog('save_passwords', 'Offer to save passwords', 'Off by default. A password manager is safer')) +
       (S.win ? '<h2>Stop being followed</h2>' + card(
+        tog('block_3p_cookies', 'Block third-party cookies', 'Other companies inside a page cannot keep a cookie on you. Turn off if a sign-in box inside a page fails. Needs a restart'),
+        tog('clean_links', 'Remove tracking tags from links', 'Takes codes like utm_ and fbclid off an address before the page opens'),
         tog('skip_redirects', 'Skip tracking links', 'Links from Google, Facebook, YouTube and others go straight to the page, without the stop that records your click'),
         tog('amp_redirect', 'Open the real page, not Google AMP', 'The publisher\'s own page instead of the copy Google serves'),
         tog('language_privacy', 'Show sites only one language', 'A long list of languages helps trackers recognise you. Fully applies to new tabs'),
@@ -444,9 +449,12 @@ const PAGES = {
     const m = /Edg\/([\d.]+)/.exec(navigator.userAgent), c = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
     return head('About Thoren', 'Part of Thoren Antivirus.') +
       '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>Chromium engine ' + esc(c ? c[1] : 'unknown') + (m ? ' (Microsoft Edge WebView2 ' + esc(m[1]) + ')' : '') + '</p></div></div>' +
+      (S.win ? '<h2>Updates</h2>' + card(row('Check for updates', 'See whether a newer Thoren Browser is out', '<button class="btn primary" data-act="check-update">Check now</button>'),
+        tog('check_updates', 'Tell me about new versions', 'Asks GitHub for the latest release now and then, and shows an Update button when there is one'),
+        tog('auto_update', 'Update automatically', 'Off unless you turn it on. Downloads new versions and installs them when you close Thoren, only if its maker signed them')) + '<h2>About</h2>' : '') +
       card(row('Engine', 'Pages are drawn by the Microsoft Edge WebView2 engine, which Windows keeps updated with the latest security fixes. The window, tabs, shields and privacy rules are Thoren\'s own.', '<div></div>'),
         row('No telemetry', 'Thoren sends nothing about you anywhere. Your history stays on this PC and you can turn it off in Privacy and security.', '<div></div>'),
-        row('Other people\'s work', 'Chromium and WebView2, the EasyList and EasyPrivacy block lists and the open source libraries inside Thoren belong to their authors and keep their own licences.', '<div></div>'));
+        row('Other people\'s work', 'Chromium and WebView2, the EasyList, EasyPrivacy and EasyList Cookie block lists and the open source libraries inside Thoren belong to their authors and keep their own licences.', '<div></div>'));
   },
 };
 const RIGHTS = '<div class="rights">&copy; 2026 Kurt Eronn Martin. Free software under the GNU GPL version 3.</div>';
@@ -455,7 +463,7 @@ const RIGHTS = '<div class="rights">&copy; 2026 Kurt Eronn Martin. Free software
 const KW = {
   hardware_accel: 'gpu graphics acceleration speed fast render', memory_saver: 'ram sleep tabs discard energy battery', smooth_scroll: 'scrolling animation',
   force_dark_sites: 'night dark mode', autoplay_block: 'video audio sound media', disable_webgl: '3d gpu graphics fingerprint', block_popups: 'popup window ads',
-  webrtc_protect: 'ip leak vpn privacy', clear_on_exit: 'cookies cache delete history close', save_history: 'history visited pages remember', save_passwords: 'password manager login', skip_redirects: 'tracking redirect link click facebook google youtube', amp_redirect: 'amp google publisher', language_privacy: 'language fingerprint accept', block_recall: 'recall screenshot copilot windows ai', password_lock: 'windows hello pin fingerprint face password lock unlock',
+  webrtc_protect: 'ip leak vpn privacy', copy_guard: 'clipboard paste command scam captcha powershell', block_cookie_banners: 'cookie banner consent popup gdpr', clean_links: 'utm fbclid tracking parameters', block_3p_cookies: 'third party cookie tracking', check_updates: 'update new version upgrade', auto_update: 'update automatic new version upgrade install', clear_on_exit: 'cookies cache delete history close', save_history: 'history visited pages remember', save_passwords: 'password manager login', skip_redirects: 'tracking redirect link click facebook google youtube', amp_redirect: 'amp google publisher', language_privacy: 'language fingerprint accept', block_recall: 'recall screenshot copilot windows ai', password_lock: 'windows hello pin fingerprint face password lock unlock',
   block_camera: 'webcam microphone mic permission', block_location: 'gps permission', block_notifications: 'push alerts permission',
   block_ads: 'adblock ads trackers tracking', popup_guard: 'popup pop-up pop under new window tab ads', redirect_guard: 'redirect popup popunder new window hijack', overlay_guard: 'overlay invisible click trap hijack', https_only: 'secure ssl tls encryption', fingerprint: 'tracking canvas privacy', site_watch: 'phishing malware scam dangerous warning', update_lists: 'phishing list download threats update easylist easyprivacy adblock filter',
   send_gpc: 'global privacy control do not sell', send_dnt: 'do not track', tab_width: 'size tabs', tab_style: 'corners shape rounded square', close_button: 'x tab',

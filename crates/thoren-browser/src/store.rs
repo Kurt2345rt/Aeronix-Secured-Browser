@@ -102,6 +102,12 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("custom_search", Kind::Text(300), ""),
     // shields and privacy
     ("block_ads", Kind::Bool, "true"),
+    ("copy_guard", Kind::Bool, "true"),
+    ("block_cookie_banners", Kind::Bool, "true"),
+    ("clean_links", Kind::Bool, "true"),
+    ("block_3p_cookies", Kind::Bool, "true"),
+    ("check_updates", Kind::Bool, "true"),
+    ("auto_update", Kind::Bool, "false"),
     ("redirect_guard", Kind::Bool, "true"),
     ("overlay_guard", Kind::Bool, "true"),
     ("https_only", Kind::Bool, "true"),
@@ -218,6 +224,9 @@ pub struct Settings {
     map: Map<String, Value>,
     /// Sites where the user turned Shields off.
     pub shields_off: Vec<String>,
+    /// Sites whose scripts are blocked, and sites forgotten when closed.
+    pub scripts_off: Vec<String>,
+    pub forget_sites: Vec<String>,
     /// Sites where redirects are always blocked, and sites where they are allowed.
     pub redirect_block: Vec<String>,
     pub redirect_allow: Vec<String>,
@@ -265,7 +274,7 @@ const OLD_BUILT_IN: &[(&str, &str)] = &[
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { map: SCHEMA.iter().map(|(k, kind, d)| (k.to_string(), default_for(kind, d))).collect(), shields_off: Vec::new(), redirect_block: Vec::new(), redirect_allow: Vec::new(), bookmarks: Vec::new(), shortcuts: Vec::new(), side_sites: Vec::new(), reading: Vec::new(), read: Vec::new() }
+        Settings { map: SCHEMA.iter().map(|(k, kind, d)| (k.to_string(), default_for(kind, d))).collect(), shields_off: Vec::new(), scripts_off: Vec::new(), forget_sites: Vec::new(), redirect_block: Vec::new(), redirect_allow: Vec::new(), bookmarks: Vec::new(), shortcuts: Vec::new(), side_sites: Vec::new(), reading: Vec::new(), read: Vec::new() }
     }
 }
 
@@ -282,6 +291,8 @@ impl Settings {
         s.upgrade(&v);
         let names = |key: &str| -> Vec<String> { v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default() };
         s.shields_off = names("shields_off");
+        s.scripts_off = names("scripts_off");
+        s.forget_sites = names("forget_sites");
         s.redirect_block = names("redirect_block");
         s.redirect_allow = names("redirect_allow");
         if let Some(list) = v.get("bookmarks").and_then(read_list) {
@@ -399,6 +410,8 @@ impl Settings {
         let mut m = self.map.clone();
         m.insert("settings_version".into(), json!(5));
         m.insert("shields_off".into(), json!(self.shields_off));
+        m.insert("scripts_off".into(), json!(self.scripts_off));
+        m.insert("forget_sites".into(), json!(self.forget_sites));
         m.insert("redirect_block".into(), json!(self.redirect_block));
         m.insert("redirect_allow".into(), json!(self.redirect_allow));
         m.insert("bookmarks".into(), list_json(&self.bookmarks));
@@ -435,6 +448,8 @@ impl Settings {
         self.map = d.map;
         self.map.insert("password_lock".into(), json!(lock));
         self.shields_off.clear();
+        self.scripts_off.clear();
+        self.forget_sites.clear();
         self.redirect_block.clear();
         self.redirect_allow.clear();
     }

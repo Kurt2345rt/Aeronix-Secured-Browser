@@ -58,7 +58,7 @@ impl App {
             "none" => "No video found on this page. Start the video first.",
             _ => "This site does not allow its video to pop out.",
         };
-        let items = vec![json!({"head": "Pop out video"}), json!({"note": why}), crate::sep(), item("none", "", "OK", "")];
+        let items = vec![json!({"banner": "Pop out video", "text": why}), crate::sep(), item("none", "", "OK", "")];
         let (w, top) = (self.size().0, self.edge() + self.top_h());
         self.show_menu(items, (w - 244.0) / 2.0, top + 8.0);
     }

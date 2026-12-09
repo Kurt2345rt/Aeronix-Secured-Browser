@@ -425,7 +425,21 @@ impl App {
         let (w, _) = self.size();
         let (e, top) = (self.edge(), self.top_h());
         let o = json!({"title": title, "text": text, "buttons": buttons.iter().map(|(cmd, label)| json!({"cmd": cmd, "label": label})).collect::<Vec<_>>()});
-        self.show_overlay(Mode::Notice, w - e - 376.0, e + top + 8.0, 360.0, 150.0, format!("showAsk({o})"));
+        self.show_overlay(Mode::Notice, w - e - 376.0, e + top + 8.0, 360.0, 172.0, format!("showAsk({o})"));
+    }
+
+    /// The question's page says how tall its words made it.
+    pub(crate) fn fit_notice(&mut self, wanted: f64) {
+        if self.mode != Mode::Notice {
+            return;
+        }
+        let (w, _) = self.size();
+        let (x, y) = ((w - self.edge() - 376.0).max(0.0), self.edge() + self.top_h() + 8.0);
+        let tall = wanted.clamp(110.0, 320.0);
+        if let Some(o) = &self.overlay {
+            let _ = o.set_bounds(crate::rect(x, y, 360.0, tall));
+            crate::round_corners(o, 360.0, tall, crate::CORNER, self.window.scale_factor());
+        }
     }
 }
 

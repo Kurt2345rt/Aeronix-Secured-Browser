@@ -48,6 +48,8 @@ mod closeask;
 mod snap;
 mod perf;
 mod devwarn;
+mod updates;
+mod sites;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -85,7 +87,14 @@ const BOOKMARKS_H: f64 = 32.0;
 /// Space left around the window so Windows can show its resize cursor on the edges.
 const EDGE: f64 = 4.0;
 
+/// Thoren Copy Guard (also used by the Linux browser).
+const COPY_GUARD: &str = include_str!("../ui/copyguard.js");
+
 pub enum Ev {
+    /// A newer version is on the Releases page.
+    NewVersion(updates::Release),
+    UpdateAnswer(Result<Option<updates::Release>, String>),
+    UpdateFetched(Result<updates::Fetched, String>),
     /// Windows Hello answered.
     Hello(hello::Unlock, hello::Answer),
     /// Messages from the cast window and the recording view, and news about devices.
@@ -305,6 +314,9 @@ struct App {
     /// Closed pages kept alive until their download is over.
     parting: Vec<Tab>,
     closed: Vec<(String, bool)>,
+    /// A newer version that was found, or empty.
+    new_version: String,
+    update: updates::Update,
     /// Recently visited sites; stays empty unless the new tab page is set to show them.
     recent: Vec<store::Bookmark>,
     last_state: String,
@@ -327,6 +339,9 @@ struct App {
     safety_url: String,
     /// What the safety card is showing, so a deep scan can add to it.
     safety_card: Value,
+    /// The link report is open until you close it, whatever else is clicked.
+    safety_pinned: bool,
+    safety_height: f64,
     /// The toolbar button whose menu or panel is open ("" for none).
     popup: &'static str,
     cast: cast::Cast,
@@ -459,7 +474,8 @@ fn round_corners(view: &WebView, width: f64, height: f64, radius: f64, scale: f6
         if view.controller().ParentWindow(&mut h).is_err() || h.is_invalid() {
             return;
         }
-        let round = px(radius * 2.0);
+        // Cut a little less round than the page draws its border, so the border is never clipped.
+        let round = px((radius - 1.0).max(0.0) * 2.0);
         let region = (radius > 0.0).then(|| CreateRoundRectRgn(0, 0, px(width) + 1, px(height) + 1, round, round));
         // The window owns the region from now on.
         SetWindowRgn(h, region, true);
@@ -467,7 +483,7 @@ fn round_corners(view: &WebView, width: f64, height: f64, radius: f64, scale: f6
 }
 
 /// How round the popups are; the same number as in overlay.html.
-const CORNER: f64 = 12.0;
+const CORNER: f64 = 8.0;
 
 /// True when Site Watch or the user's block list has something to say about `u`.
 fn flagged(u: &str, nav: &NavShared) -> bool {
@@ -783,10 +799,12 @@ impl App {
         let script = shields::content_script(self.settings.b("fingerprint"), self.settings.b("block_ads"), self.settings.b("send_gpc"));
         let amp = if self.settings.b("amp_redirect") { privacy::AMP_SCRIPT } else { "" };
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
+        let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
         let builder = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_bounds(bounds)
             .with_initialization_script_for_main_only(amp, true)
             .with_initialization_script_for_main_only(language, false)
+            .with_initialization_script_for_main_only(copy_guard, false)
             .with_initialization_script_for_main_only(script, false)
             .with_initialization_script_for_main_only(gaming::keys::SCRIPT, false)
             .with_initialization_script_for_main_only(vault::SCRIPT, true)
@@ -1031,6 +1049,7 @@ impl App {
         }
         let t = self.tabs.remove(i);
         self.nav.tabs.forget(id);
+        self.forget_if_closed(&t.url, t.private);
         if !t.private && store::is_web_url(&t.url) {
             self.closed.push((t.url.clone(), t.pinned));
             if self.closed.len() > 25 {
@@ -1060,6 +1079,7 @@ impl App {
             std::thread::sleep(Duration::from_millis(500));
         }
         self.save_session(true);
+        self.forget_chosen_sites();
         // Closing one of several windows must not sign the others out.
         let others = self.mark.release();
         if self.settings.b("clear_on_exit") && !others {
@@ -1069,6 +1089,7 @@ impl App {
                 let _ = t.view.clear_all_browsing_data();
             }
         }
+        self.install_on_exit(others);
         std::process::exit(0);
     }
 
@@ -1429,6 +1450,8 @@ impl App {
             store::save_recent(&[]);
         }
         self.shared.enabled.store(s.b("block_ads"), Ordering::Relaxed);
+        *self.shared.no_scripts.write().unwrap() = s.scripts_off.iter().cloned().collect();
+        filters::set_cookie_banners(s.b("block_cookie_banners"), s.b("update_lists"));
         self.shared.gpc.store(s.b("send_gpc"), Ordering::Relaxed);
         self.shared.dnt.store(s.b("send_dnt"), Ordering::Relaxed);
         self.shared.privacy.set(s);
@@ -1570,6 +1593,10 @@ impl App {
                 Err(e) => say(self, &e),
             },
             "bg-choose" => self.choose_wallpaper(),
+            "check-update" => {
+                updates::check_now(self.proxy.clone());
+                say(self, "Checking for updates…");
+            }
             "clear-recent" => {
                 self.clear_recent();
                 self.lists_changed();
@@ -1631,6 +1658,7 @@ impl App {
     }
 
     fn hide_overlay(&mut self, refocus: bool) {
+        let closed = self.mode;
         self.forget_suggestions();
         self.mode = Mode::None;
         self.popup = "";
@@ -1638,6 +1666,12 @@ impl App {
         if let Some(o) = &self.overlay {
             let _ = o.set_visible(false);
             let _ = o.evaluate_script("window.reset && reset()");
+        }
+        // Closing the report ends it. Another pop-up only borrowed its place, so it comes back.
+        if closed == Mode::Safety {
+            self.safety_pinned = false;
+        } else if self.safety_pinned {
+            self.restore_safety();
         }
         if refocus {
             self.focus_content();
@@ -1648,7 +1682,8 @@ impl App {
         let rows: f64 = items.iter().map(|i| {
             // A long note wraps onto more lines.
             let note = i.get("note").and_then(Value::as_str).map(|n| (10.0 + 17.0 * (n.len() as f64 / 34.0).ceil()).max(32.0));
-            if i.get("sep").is_some() { 9.0 } else if i.get("head").is_some() { 26.0 } else { note.unwrap_or(32.0) }
+            let banner = i.get("banner").map(|_| 75.0 + 17.0 * (i.get("text").and_then(Value::as_str).map_or(0, str::len) as f64 / 34.0).ceil());
+            if i.get("sep").is_some() { 9.0 } else if i.get("head").is_some() { 26.0 } else { banner.or(note).unwrap_or(32.0) }
         }).sum();
         let js = format!("showMenu({})", Value::Array(items));
         self.app_menu_open = false;
@@ -1665,7 +1700,7 @@ impl App {
         self.end_card();
         self.dismiss_cast();
         // Showing tab search moves the keyboard, which must not count as leaving it.
-        let search = matches!(self.mode, Mode::TabSearch | Mode::Safety) && self.search_at.elapsed().as_millis() > 400;
+        let search = self.mode == Mode::TabSearch && self.search_at.elapsed().as_millis() > 400;
         if !search && self.mode != Mode::Menu {
             return;
         }
@@ -1823,6 +1858,7 @@ impl App {
         let id = arg.parse::<u32>().unwrap_or(0);
         match act {
             "tab-new" => self.open_tab(NEWTAB, false),
+            "update-get" => self.show_update(),
             "tab-newright" => self.tab_to_the_right(id),
             "tab-closedupes" => self.close_duplicates(),
             "tab-bookmarkall" => self.bookmark_all(),
@@ -1965,6 +2001,7 @@ impl App {
             "newtab" => self.open_tab(NEWTAB, false),
             "newprivate" => self.open_tab(NEWTAB_PRIVATE, true),
             "select" => self.select(id),
+            "update-get" if !from_drawer => self.show_update(),
             "close" if !from_drawer => self.close_tab(id),
             "close" => self.set_drawer(None),
             "navigate" => {
@@ -2113,6 +2150,8 @@ impl App {
                 self.trust_site(self.active, if on { "no" } else { "always" });
             }
             "site-trust" if from_drawer => self.trust_site(self.active, &s("value")),
+            "site-scripts" if from_drawer => self.set_site_scripts(v.get("value").and_then(Value::as_bool).unwrap_or(false)),
+            "site-forget" if from_drawer => self.set_site_forget(v.get("value").and_then(Value::as_bool).unwrap_or(false)),
             "site-redirects" if from_drawer => self.set_site_redirects(v.get("value").and_then(Value::as_bool).unwrap_or(true)),
             "clear-data" if from_drawer => {
                 self.clear_browsing_data();
@@ -2239,6 +2278,8 @@ impl App {
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
+            "ask-height" => self.fit_notice(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
+            "update-now" | "update-notes" | "update-auto" if self.mode == Mode::Notice => self.update_command(&s("cmd"), b("value")),
             "safety-height" => self.fit_safety(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
             "devtools-ok" => self.accept_devtools(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
             "close-ok" => self.close_confirmed(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
@@ -2454,6 +2495,9 @@ impl App {
                 }
             }
             Ev::Load(id, url) => self.load_in(id, &url),
+            Ev::NewVersion(release) => self.found_update(release),
+            Ev::UpdateAnswer(answer) => self.update_answer(answer),
+            Ev::UpdateFetched(result) => self.update_fetched(result),
             Ev::Warn(id, url, reason, level) => {
                 thoren_core::log::write(format!("Thoren Browser: warned before opening {}", shields::host_of(&url)));
                 self.load_in(id, &pages::warning_url(&url, &reason, level));
@@ -2655,6 +2699,7 @@ impl App {
             })).collect::<Vec<_>>(),
             "shields": {
                 "host": host, "webPage": web_page, "on": self.shields_up(&host) && self.settings.b("block_ads"), "trust": self.trust_of(&host),
+                "noScripts": self.settings.scripts_off.contains(&host), "forget": self.settings.forget_sites.contains(&sites::site_of(&host)),
                 "blocked": active.map(|t| t.stats.blocked.load(Ordering::Relaxed)).unwrap_or(0),
                 "hosts": blocked_hosts,
                 "total": self.shared.total_blocked.load(Ordering::Relaxed),
@@ -2667,7 +2712,8 @@ impl App {
             "traps": active.map(|t| t.traps).unwrap_or(0),
             "logins": active.map(|t| vault::count_for(&t.url)).unwrap_or(0),
             "redirectGuard": active.map(|t| self.shared.guard.guards(&guard::site(&t.url))).unwrap_or(false),
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": updates::VERSION,
+            "newVersion": self.new_version,
             // The shared screens show Windows-only options only when this is set.
             "win": true,
             "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name, "casting": self.casting(),
@@ -2730,6 +2776,7 @@ fn main() {
     // current (with or without the antivirus). The setting is read each time, so turning it off
     // stops the downloads.
     let first = mark.first;
+    filters::set_cookie_banners(settings.b("block_cookie_banners"), false);
     std::thread::spawn(move || loop {
         filters::load();
         let update = first && Settings::load().b("update_lists");
@@ -2746,6 +2793,9 @@ fn main() {
     BLOCK_POPUPS.store(settings.b("block_popups"), Ordering::Relaxed);
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    if settings.b("check_updates") || settings.b("auto_update") {
+        updates::check(proxy.clone());
+    }
     let window = WindowBuilder::new()
         .with_title("Thoren Browser")
         .with_decorations(false)
@@ -2800,6 +2850,7 @@ fn main() {
     windows_host::watch_focus(&chrome.controller(), proxy.clone());
 
     let shared = shields::Shared::new(settings.b("block_ads"), &settings.shields_off);
+    *shared.no_scripts.write().unwrap() = settings.scripts_off.iter().cloned().collect();
     shared.gpc.store(settings.b("send_gpc"), Ordering::Relaxed);
     shared.dnt.store(settings.b("send_dnt"), Ordering::Relaxed);
     shared.privacy.set(&settings);
@@ -2848,6 +2899,8 @@ fn main() {
         downloads: Vec::new(),
         parting: Vec::new(),
         closed: Vec::new(),
+        new_version: String::new(),
+        update: Default::default(),
         recent: Vec::new(),
         last_state: String::new(),
         last_session: String::new(),
@@ -2866,6 +2919,8 @@ fn main() {
         popup: "",
         safety_url: String::new(),
         safety_card: Value::Null,
+        safety_pinned: false,
+        safety_height: 0.0,
         cast: Default::default(),
         gx: Default::default(),
         sugg: Default::default(),
@@ -2908,6 +2963,8 @@ fn main() {
         }
     }
     app.layout();
+    // In case the browser was closed before a site chosen for forgetting was cleared.
+    app.forget_chosen_sites();
 
     let start: Vec<String> = std::env::args().skip(1).filter(|a| store::is_web_url(a) && !pages::is_internal(a)).collect();
     app.restoring = true;
@@ -2992,6 +3049,7 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 app.hide_suggestions();
                 app.layout();
+                app.fit_safety(app.safety_height);
                 app.push_state();
             }
             Event::UserEvent(ev) => app.on_event(ev),

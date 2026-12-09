@@ -18,6 +18,22 @@ const TRACKING: &[&str] = &[
     "_hsenc", "_hsmi", "vero_id", "oly_anon_id", "oly_enc_id", "ref_src", "ref_url",
 ];
 
+fn is_tag(part: &str, youtube: bool) -> bool {
+    let key = part.split('=').next().unwrap_or("").to_ascii_lowercase();
+    key.starts_with("utm_") || TRACKING.contains(&key.as_str()) || (youtube && key == "si")
+}
+
+fn is_youtube(url: &str) -> bool {
+    let host = shields::host_of(url);
+    host == "youtu.be" || web::is_within(&host, "youtube.com")
+}
+
+/// Whether an address carries any tracking tag.
+pub fn has_tags(url: &str) -> bool {
+    let youtube = is_youtube(url);
+    url.split('#').next().and_then(|rest| rest.split_once('?')).is_some_and(|(_, query)| query.split('&').any(|part| is_tag(part, youtube)))
+}
+
 /// The same address without tracking tags. Everything else is left exactly as it was.
 pub fn clean_link(url: &str) -> String {
     let (rest, fragment) = match url.split_once('#') {
@@ -25,14 +41,10 @@ pub fn clean_link(url: &str) -> String {
         None => (url, None),
     };
     let Some((base, query)) = rest.split_once('?') else { return url.to_string() };
-    let host = shields::host_of(url);
-    let youtube = host == "youtu.be" || web::is_within(&host, "youtube.com");
+    let youtube = is_youtube(url);
     let kept: Vec<&str> = query
         .split('&')
-        .filter(|part| {
-            let key = part.split('=').next().unwrap_or("").to_ascii_lowercase();
-            !(part.is_empty() || key.starts_with("utm_") || TRACKING.contains(&key.as_str()) || (youtube && key == "si"))
-        })
+        .filter(|part| !(part.is_empty() || is_tag(part, youtube)))
         .collect();
     let mut out = base.to_string();
     if !kept.is_empty() {

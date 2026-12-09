@@ -16,7 +16,7 @@ fn defaults() -> Map<String, Value> {
         "url_display": "full", "search": "google", "custom_search": "", "newtab_sites": "shortcuts", "newtab_clock": true,
         "newtab_stats": false, "newtab_widgets": false, "widgets": "", "newtab_background": "aurora", "newtab_dim": 20,
         "startup": "newtab", "home_page": "", "download_dir": "", "save_history": true, "clear_on_exit": false,
-        "block_ads": true, "https_only": true, "block_popups": false, "site_watch": true,
+        "block_ads": true, "copy_guard": true, "https_only": true, "block_popups": false, "site_watch": true,
         "memory_saver": false, "hardware_accel": true, "smooth_scroll": true, "disable_webgl": false,
         "gaming_mode": false, "gx_apps": "messenger,whatsapp,discord", "gx_mode": "multitask", "gx_apps_place": "top",
         "gx_icon_size": "medium", "gx_panel": "", "gx_panel_width": 400, "gx_auto_tune": true, "gx_cpu_on": true,

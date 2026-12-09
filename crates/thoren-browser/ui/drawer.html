@@ -98,7 +98,8 @@ select { width: 100%; height: 36px; border-radius: 9px; background: var(--bg); b
 .stat span { color: var(--muted); font-size: 11.5px; }
 .why { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--amber); white-space: normal; }
 .why.bad { color: #ff7d8c; }
-</style></head>
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
 <body>
 <div id="grip" title="Drag to resize"></div>
 <header><h1 id="title"></h1><button class="icon" id="close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
@@ -153,11 +154,17 @@ function shields() {
     h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block redirects on this site</b><span>' + (S.redirectGuard ? 'Nothing leaves this site without asking you' : 'Only advertising redirects are stopped') + '</span></div>' +
       '<div class="sw' + (S.redirectGuard ? ' on' : '') + '" id="redirSw"></div></div>' +
       '<div class="muted">Stopped on this page: ' + S.redirects + ' redirects, ' + S.traps + ' invisible click traps</div></div>';
+    if (sh.noScripts !== undefined) h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block scripts on this site</b><span>Safest, but pages may stop working. The page reloads</span></div>' +
+      '<div class="sw' + (sh.noScripts ? ' on' : '') + '" id="jsSw"></div></div>' +
+      '<div class="row" style="padding-bottom:0"><div class="t"><b>Forget me when I close this site</b><span>Deletes its cookies and saved data, so you are signed out</span></div>' +
+      '<div class="sw' + (sh.forget ? ' on' : '') + '" id="forgetSw"></div></div></div>';
     if (!S.settings.block_ads) h += '<div class="card sub">Ad and tracker blocking is turned off in Settings.</div>';
   } else {
     h += '<div class="card hero"><div class="sub">Shields work on every website you visit.</div><div style="margin-top:12px" class="big">' + sh.total + '</div><div class="sub">blocked since you opened Thoren Browser</div></div>';
   }
   h += '<div class="card">' +
+    setting('copy_guard', 'Copy Guard', 'Stops pages from copying commands for you to paste') +
+    (S.win ? setting('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes') : '') +
     setting('popup_guard', 'Block pop-up ads', 'Other sites open only for links you click, or to sign in or pay') +
     setting('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising') +
     setting('overlay_guard', 'Remove click traps', 'Deletes invisible layers that turn any click into an ad') +
@@ -309,6 +316,8 @@ document.addEventListener('click', (e) => {
   if ((el = q('[data-set]'))) post({ cmd: 'set', key: el.dataset.set, value: !el.classList.contains('on') });
   else if ((el = q('#siteSw'))) post({ cmd: 'site-shields', value: !el.classList.contains('on') });
   else if ((el = q('[data-trust]'))) post({ cmd: 'site-trust', value: el.dataset.trust });
+  else if ((el = q('#jsSw'))) post({ cmd: 'site-scripts', value: !el.classList.contains('on') });
+  else if ((el = q('#forgetSw'))) post({ cmd: 'site-forget', value: !el.classList.contains('on') });
   else if ((el = q('#redirSw'))) post({ cmd: 'site-redirects', value: !el.classList.contains('on') });
   else if ((el = q('[data-cmd]'))) post({ cmd: el.dataset.cmd });
   else if ((el = q('[data-list]'))) { if (el.dataset.list !== S.drawer) post({ cmd: 'drawer', name: el.dataset.list }); }

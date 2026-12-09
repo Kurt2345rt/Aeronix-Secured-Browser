@@ -108,6 +108,9 @@ impl App {
             row("shield", item("shields", "", "Thoren Shields", "")),
             row("game", item("gaming", "", if self.gaming_on() { "Turn off gaming mode" } else { "Turn on gaming mode" }, "Ctrl+Shift+G")),
         ];
+        if !self.new_version.is_empty() {
+            items.insert(0, row("download", item("update-get", "", &format!("Get version {}", self.new_version), "")));
+        }
         if antivirus_exe().is_some() {
             items.push(row("av", item("antivirus", "", "Thoren Antivirus", "")));
         }

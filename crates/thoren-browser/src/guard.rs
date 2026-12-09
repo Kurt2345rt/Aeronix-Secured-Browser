@@ -342,7 +342,12 @@ pub fn watch_navigation(core: &ICoreWebView2, id: u32, shared: Arc<Shared>, nav:
             }
             let ours = n1.tabs.ours(id, &to, navigation, redirected.as_bool()) || kind != COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
             // A link with a detour in it (privacy.rs). Where it really leads is what gets judged.
-            let straight = if kind == COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT { shared.privacy.straight(&to) } else { None };
+            // Tags are left on a server's own redirect: a site that adds them back would loop for ever.
+            let straight = if kind == COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT {
+                shared.privacy.straight(&to).or_else(|| shared.privacy.untagged(&to).filter(|_| !redirected.as_bool()))
+            } else {
+                None
+            };
             let stopped = !ours && {
                 let (from, how) = (n1.tabs.source(id), n1.tabs.how(id, &to, navigation, redirected.as_bool()));
                 shared.stops(&from, &to, how) || straight.as_ref().is_some_and(|real| shared.stops(&from, real, how))
@@ -657,8 +662,7 @@ impl App {
         let host = shields::host_of(&t.redirect);
         let target = if host.is_empty() { "an empty pop-up window".to_string() } else { host };
         let mut items: Vec<Value> = vec![
-            json!({"head": "Pop-up and redirect blocker"}),
-            json!({"line": format!("Stopped this page from opening {target}"), "tone": "warn"}),
+            json!({"banner": "Pop-up blocked", "text": format!("Thoren stopped this page from opening {target}")}),
         ];
         if store::is_web_url(&t.redirect) {
             items.push(item("redir-open", "", "Open it anyway in a new tab", ""));

@@ -100,19 +100,40 @@ pub fn apply(feed: &[u8], signature: &[u8], public_key_xml: &str) -> UpdateResul
     UpdateResult { ok: true, added, message: format!("Installed feed version {version}: {added} new signature(s).") }
 }
 
+/// Is `data` signed with the private half of this key?
+pub fn signed(data: &[u8], signature: &[u8], public_key_xml: &str) -> bool {
+    parse_public_key(public_key_xml).is_some_and(|key| key.verify(Pkcs1v15Sign::new::<Sha256>(), &Sha256::digest(data), signature).is_ok())
+}
+
+/// What the maker signs for a browser release: which version the installer is, and its fingerprint.
+pub fn release_manifest(version: &str, installer: &[u8]) -> String {
+    let fingerprint: String = Sha256::digest(installer).iter().map(|b| format!("{b:02x}")).collect();
+    format!("thoren-browser-update\nversion {version}\nsha256 {fingerprint}\n")
+}
+
+/// May this installer be run as `version`? Only if the maker signed exactly these bytes as that.
+pub fn genuine_release(manifest: &[u8], signature: &[u8], public_key_xml: &str, version: &str, installer: &[u8]) -> bool {
+    signed(manifest, signature, public_key_xml) && manifest == release_manifest(version, installer).as_bytes()
+}
+
 /// Fetches a file over HTTPS only, up to 32 MB.
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).redirects(3).https_only(true).user_agent(&format!("Thoren/{}", crate::VERSION)).build();
+    download_up_to(url, MAX_BYTES, Duration::from_secs(30))
+}
+
+/// The same for a bigger file, such as an installer.
+pub fn download_up_to(url: &str, limit: u64, time: Duration) -> Result<Vec<u8>, String> {
+    let agent = ureq::AgentBuilder::new().timeout(time).redirects(3).https_only(true).user_agent(&format!("Thoren/{}", crate::VERSION)).build();
     let resp = agent.get(url).call().map_err(|e| e.to_string())?;
     if !resp.get_url().starts_with("https://") {
         return Err("The server redirected to an unencrypted address.".into());
     }
-    if resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) > MAX_BYTES {
+    if resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) > limit {
         return Err("The update is too large.".into());
     }
     let mut v = Vec::new();
-    resp.into_reader().take(MAX_BYTES + 1).read_to_end(&mut v).map_err(|e| e.to_string())?;
-    if v.len() as u64 > MAX_BYTES {
+    resp.into_reader().take(limit + 1).read_to_end(&mut v).map_err(|e| e.to_string())?;
+    if v.len() as u64 > limit {
         return Err("The update is too large.".into());
     }
     Ok(v)
@@ -166,5 +187,24 @@ mod tests {
         assert!(verify(&bad, &sig, &xml).is_err());
         assert!(verify(&feed, &sig, "").is_err());
         paths::set_data_dir_override(None);
+    }
+
+    #[test]
+    fn only_the_signed_installer_of_that_version_runs() {
+        use rsa::traits::PublicKeyParts;
+        let mut rng = rand::thread_rng();
+        let key = |k: &RsaPrivateKey| {
+            let b = |n: &BigUint| base64::engine::general_purpose::STANDARD.encode(n.to_bytes_be());
+            format!("<RSAKeyValue><Modulus>{}</Modulus><Exponent>{}</Exponent></RSAKeyValue>", b(k.n()), b(k.e()))
+        };
+        let (maker, other) = (RsaPrivateKey::new(&mut rng, 1024).unwrap(), RsaPrivateKey::new(&mut rng, 1024).unwrap());
+        let manifest = release_manifest("1.9.0", b"installer").into_bytes();
+        let signature = maker.sign(Pkcs1v15Sign::new::<Sha256>(), &Sha256::digest(&manifest)).unwrap();
+        let ok = |version: &str, file: &[u8], key: &str| genuine_release(&manifest, &signature, key, version, file);
+        assert!(ok("1.9.0", b"installer", &key(&maker)));
+        assert!(!ok("1.9.0", b"installer with a virus", &key(&maker)), "a changed file");
+        assert!(!ok("2.0.0", b"installer", &key(&maker)), "an old release offered as a new one");
+        assert!(!ok("1.9.0", b"installer", &key(&other)), "someone else's key");
+        assert!(!ok("1.9.0", b"installer", ""), "no key built in");
     }
 }

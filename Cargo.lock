@@ -1581,6 +1581,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "feedtool"
+version = "5.0.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "base64 0.22.1",
+ "cbc",
+ "hmac",
+ "rand",
+ "rsa",
+ "sha2 0.10.9",
+ "thoren-core",
+ "windows-sys 0.59.0",
+ "zeroize",
+]
+
+[[package]]
 name = "field-offset"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -13,7 +13,7 @@ static WARN: AtomicBool = AtomicBool::new(true);
 
 /// How long the warning stays before it can be accepted (the card counts down the same time).
 const READ: Duration = Duration::from_millis(3500);
-const SIZE: (f64, f64) = (440.0, 280.0);
+const SIZE: (f64, f64) = (440.0, 256.0);
 
 /// Printed in the console itself, where the pasting would happen.
 const CONSOLE: &str = "console.log('%cSTOP!', 'color:#ff3b4e;font-size:56px;font-weight:900');\

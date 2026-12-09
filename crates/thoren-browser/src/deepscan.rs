@@ -411,11 +411,14 @@ impl App {
     }
 
     pub(crate) fn deep_scanned(&mut self, address: &str, results: &[Found]) {
-        if self.mode != Mode::Safety || self.safety_url != address || self.safety_card["deep"] != "running" {
+        if !self.safety_pinned || self.safety_url != address || self.safety_card["deep"] != "running" {
             return;
         }
         merge(&mut self.safety_card, results);
-        self.show_safety_card();
+        // Covered by another pop-up: the result shows when the report comes back.
+        if self.mode == Mode::Safety {
+            self.show_safety_card();
+        }
     }
 
     fn show_safety_card(&self) {

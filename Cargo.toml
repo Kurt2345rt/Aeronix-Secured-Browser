@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/thoren-core", "crates/thoren-browser", "crates/thoren-browser-setup"]
+members = ["crates/thoren-core", "crates/thoren-browser", "crates/thoren-browser-setup", "crates/feedtool"]
 
 [workspace.package]
 version = "5.0.0"

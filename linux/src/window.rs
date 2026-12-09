@@ -556,6 +556,10 @@ impl Window {
             }
         });
         manager.add_script(&link_cleaner());
+        if self.browser.store.borrow().b("copy_guard") {
+            let guard = include_str!("../../crates/thoren-browser/ui/copyguard.js");
+            manager.add_script(&UserScript::new(guard, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[]));
+        }
         self.browser.protect(&manager, true, true);
         let builder = WebView::builder().user_content_manager(&manager);
         let view = match opener {

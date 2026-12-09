@@ -238,7 +238,8 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
   body[class] .stat b { font-size: 21px; }
   body[class] #widgets { flex: none; margin: 18px 0 24px; }
 }
-</style></head>
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
 <body class="bg-aurora">
 <div id="scene"></div>
 <nav id="topbar"><span class="status"><span class="dot"></span><span id="prot">Thoren Shields on</span></span>

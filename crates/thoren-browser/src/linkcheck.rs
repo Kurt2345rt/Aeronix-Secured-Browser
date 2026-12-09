@@ -280,6 +280,7 @@ impl App {
             let (x, y) = self.safety_corner();
             self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, (h - y - 12.0).min(480.0), format!("showSafety({o})"));
             self.safety_card = o;
+            self.safety_pinned = true;
             return;
         }
         let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons});
@@ -300,10 +301,22 @@ impl App {
         }
         let (x, y) = self.safety_corner();
         let tall = wanted.clamp(160.0, (self.size().1 - y - 12.0).max(160.0));
+        self.safety_height = wanted;
         if let Some(o) = &self.overlay {
             let _ = o.set_bounds(crate::rect(x.max(0.0), y, SAFETY_WIDTH, tall));
             crate::round_corners(o, SAFETY_WIDTH, tall, crate::CORNER, self.window.scale_factor());
         }
+    }
+
+    /// Puts the report back after another pop-up used its place. The keyboard stays where it is.
+    pub(crate) fn restore_safety(&mut self) {
+        self.mode = Mode::Safety;
+        if let Some(o) = &self.overlay {
+            let _ = o.set_visible(true);
+            crate::bring_to_front(o);
+            let _ = o.evaluate_script(&format!("showSafety({})", self.safety_card));
+        }
+        self.fit_safety(self.safety_height);
     }
 
     /// "Open" on the safety card. Site Watch still checks the page as it loads.

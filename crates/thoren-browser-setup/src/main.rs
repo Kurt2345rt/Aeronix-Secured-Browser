@@ -1,7 +1,7 @@
 //! ThorenBrowserSetup.exe: installs Thoren Browser on its own (for the current user, no administrator
 //! rights) and can also run the Thoren Antivirus setup, which installs the browser with it.
 //!
-//! `--quiet [--dir=<folder>]` installs without a window.
+//! `--quiet [--dir=<folder>] [--launch]` installs without a window (the browser's own updates).
 
 #![windows_subsystem = "windows"]
 
@@ -159,6 +159,13 @@ fn register(dir: &Path, shortcuts: &str) -> std::io::Result<()> {
     // The browser works without this, so a failure does not fail the install.
     let _ = register_browser(&dir.join(EXE));
     Ok(())
+}
+
+/// An update keeps the desktop shortcut of a copy that has one.
+fn had_desktop_shortcut() -> bool {
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(SELF_KEY);
+    let shortcuts: String = key.and_then(|k| k.get_value("Shortcuts")).unwrap_or_default();
+    shortcuts.lines().any(|path| !path.contains("Start Menu"))
 }
 
 struct Options {
@@ -346,7 +353,11 @@ fn main() {
     if args.iter().any(|a| a == "--quiet") {
         let dir = args.iter().find_map(|a| a.strip_prefix("--dir=")).map(str::to_string);
         let dir = dir.unwrap_or_else(|| installed_dir().unwrap_or_else(default_dir).display().to_string());
-        let ok = install(&Options { dir, desktop: false, av: false }, &|_, _| {}, &|_| {}).is_ok();
+        let ok = install(&Options { dir: dir.clone(), desktop: had_desktop_shortcut(), av: false }, &|_, _| {}, &|_| {}).is_ok();
+        // Opens the browser again: the new one, or the old one if the update failed.
+        if args.iter().any(|a| a == "--launch") {
+            let _ = std::process::Command::new(Path::new(&dir).join(EXE)).spawn();
+        }
         std::process::exit(if ok { 0 } else { 1 });
     }
     if let Err(e) = run_wizard() {
