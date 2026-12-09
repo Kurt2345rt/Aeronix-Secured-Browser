@@ -1,19 +1,21 @@
 **Early test version.** It passes its own tests on Ubuntu 24.04, but people have used it very little so far.
 
-## New in 0.4.2
+## New in 0.5.0
 
-Nothing changes for Linux. This build keeps the Linux file in step with Thoren 1.6.2, whose new features (deep scan, typing sound fixes) are in the Windows browser only.
+**A new name, Thoren Browser**, and a new wolf logo. Your bookmarks, history and sign-ins move over the first time you open it.
 
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
-1. Download the `.deb` file below.
-2. Open a terminal and run:
+1. If you have the old version, close it.
+2. Download the `.deb` file below.
+3. Open a terminal and run:
 
-       sudo apt install ~/Downloads/thoren-browser_0.4.2_amd64.deb
+       sudo apt install ~/Downloads/thoren-browser_0.5.0_amd64.deb
 
-3. Open **Thoren Browser** from your apps.
+4. Open **Thoren Browser** from your apps.
+5. The old version stays installed beside it as a separate app. Remove it when you are happy with Thoren.
 
-To remove it: `sudo apt remove thoren-browser`
+To remove Thoren: `sudo apt remove thoren-browser`
 
 ## What it has
 
@@ -24,7 +26,7 @@ To remove it: `sudo apt remove thoren-browser`
 
 ## Not there yet
 
-Saved passwords, widgets, the network limit and a few more. See `linux/README.md`.
+Saved passwords, widgets, the network limit and a few more. See `linux/README.md`. Moving over from the old version has not been tried on a real computer.
 
 ## Open source
 

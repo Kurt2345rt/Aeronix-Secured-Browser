@@ -232,7 +232,7 @@ final class Screens {
         data.addView(Look.row(app, R.drawable.ic_trash, "Clear browsing data", "History, cookies, site data and cache", null, app::clearData));
 
         LinearLayout about = group(app, screen, "About");
-        about.addView(Look.row(app, R.drawable.ic_info, "Thoren Browser for Android", "Version 1.6.1", null, null));
+        about.addView(Look.row(app, R.drawable.ic_info, "Thoren Browser for Android", "Version 1.7.0", null, null));
         about.addView(Look.row(app, R.drawable.ic_link, "Source code and updates", "github.com/Kurt2345rt", null, () -> {
             app.closeScreen();
             app.go("https://github.com/Kurt2345rt/Thoren-Secured-Browser");

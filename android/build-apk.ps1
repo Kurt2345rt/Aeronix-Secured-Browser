@@ -78,7 +78,7 @@ foreach ($s in @{ File = 'shields.rs'; Name = 'CONTENT_JS'; Out = 'shields.js' }
 Invoke-Tool 'Resources' { & "$tools\aapt2.exe" compile --dir $res -o "$build\res.zip" }
 Invoke-Tool 'Packaging' {
     & "$tools\aapt2.exe" link -o "$build\unsigned.apk" -I $jar --manifest "$here\app\AndroidManifest.xml" -A "$build\assets" `
-        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 5 --version-name 1.6.1 "$build\res.zip"
+        --java "$build\gen" --min-sdk-version 29 --target-sdk-version 36 --version-code 6 --version-name 1.7.0 "$build\res.zip"
 }
 $sources = @(Get-ChildItem "$here\app\java", "$build\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Invoke-Tool 'Java' { javac -nowarn --release 17 -classpath $jar -d "$build\classes" $sources }
