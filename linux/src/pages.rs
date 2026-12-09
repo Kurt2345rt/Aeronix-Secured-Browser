@@ -75,7 +75,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("settings", "History, cookies, cache, site storage and saved logins for all sites", "History, cookies, cache and site storage for all sites"),
     ("settings", "<p>Chromium engine ' + esc(c ? c[1] : 'unknown') + (m ? ' (Microsoft Edge WebView2 ' + esc(m[1]) + ')' : '') + '</p>", "<p>WebKitGTK engine</p>"),
     ("settings", "Pages are drawn by the Microsoft Edge WebView2 engine, which Windows keeps updated with the latest security fixes.", "Pages are drawn by WebKitGTK, which your Linux updates keep current."),
-    ("settings", "Chromium and WebView2, the EasyList and EasyPrivacy block lists and the open source libraries", "WebKitGTK, GTK and the open source libraries"),
+    ("settings", "Chromium and WebView2, the EasyList, EasyPrivacy and EasyList Cookie block lists and the open source libraries", "WebKitGTK, GTK and the open source libraries"),
     ("settings", "['Developer tools', 'F12']", "['Mini games', 'Main menu']"),
     ("settings", "['Focus mode', 'Ctrl+Shift+F'], ", ""),
     ("history", "Saved only on this PC. Private tabs are never recorded.", "Saved only on this computer. Private windows are never recorded."),
