@@ -1,4 +1,4 @@
-//! `aeronix-browser --self-test`: drives a real window through the screens, the safety features
+//! `thoren-browser --self-test`: drives a real window through the screens, the safety features
 //! and gaming mode, and prints what worked. It needs the internet.
 
 use std::cell::{Cell, RefCell};
@@ -87,11 +87,11 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         // A website must not be able to command the browser.
         tab.view.load_html(
             "<script>
-              const direct = !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.aeronix);
-              dispatchEvent(new CustomEvent('aeronix-ipc', {detail: JSON.stringify({cmd: 'nt-set', key: 'newtab_sites', value: 'none'})}));
-              fetch('aeronix://newtab/api/state').then(() => 'read', () => 'refused').then((state) => {
+              const direct = !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.thoren);
+              dispatchEvent(new CustomEvent('thoren-ipc', {detail: JSON.stringify({cmd: 'nt-set', key: 'newtab_sites', value: 'none'})}));
+              fetch('thoren://newtab/api/state').then(() => 'read', () => 'refused').then((state) => {
                 document.title = 'site:' + direct + ',' + state;
-                location.href = 'aeronix://newtab/';
+                location.href = 'thoren://newtab/';
               });
             </script>",
             Some(PAGE),
@@ -100,7 +100,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
         pause(1500).await;
         let kept = window.browser.store.borrow().s("newtab_sites") == "shortcuts";
         check(ok && kept && title(&tab) == "site:false,refused", "a website cannot command the browser or read its settings", title(&tab));
-        check(!address(&tab).starts_with("aeronix:"), "a website cannot open the browser's own pages", address(&tab));
+        check(!address(&tab).starts_with("thoren:"), "a website cannot open the browser's own pages", address(&tab));
 
         // Cookies.
         let site = Some("https://cookies.example.com/");
@@ -119,7 +119,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
 
         // A site that has no secure version asks first.
         tab.view.load_uri("http://no-such-site.invalid/");
-        let ok = wait(|| address(&tab).starts_with("aeronix://insecure")).await;
+        let ok = wait(|| address(&tab).starts_with("thoren://insecure")).await;
         check(ok, "a site without https asks before opening", address(&tab));
 
         // The side panel, the menus and the pages that match Windows.
@@ -151,7 +151,7 @@ pub fn run(window: Rc<Window>, blocking_ready: bool) {
             let ok = wait(|| window.browser.store.borrow().s("theme") == "light").await;
             let light = wait_js(&window.chrome, "String(getComputedStyle(document.documentElement).colorScheme.includes('light'))").await;
             check(ok && light, "choosing a theme repaints the window", js(&window.chrome, "getComputedStyle(document.documentElement).colorScheme").await);
-            window.change_setting("theme", &json!("aeronix"));
+            window.change_setting("theme", &json!("thoren"));
             window.close_tab(settings.id);
         }
         window.open_history();

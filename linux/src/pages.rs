@@ -1,4 +1,4 @@
-//! Aeronix's own screens, served from aeronix://. They are the Windows browser's files, so both
+//! Thoren's own screens, served from thoren://. They are the Windows browser's files, so both
 //! versions look the same; what Linux cannot do yet is hidden here, and words about Windows are
 //! changed. Nothing comes from the internet.
 
@@ -7,26 +7,26 @@ use webkit2gtk::{URISchemeRequest, URISchemeRequestExt, WebViewExt};
 
 use crate::{theme, Browser};
 
-const CHROME: &str = include_str!("../../crates/aeronix-browser/ui/chrome.html");
-const DRAWER: &str = include_str!("../../crates/aeronix-browser/ui/drawer.html");
-const GAMING: &str = include_str!("../../crates/aeronix-browser/ui/gaming.html");
-const NEWTAB: &str = include_str!("../../crates/aeronix-browser/ui/newtab.html");
-const OVERLAY: &str = include_str!("../../crates/aeronix-browser/ui/overlay.html");
-const SETTINGS: &str = include_str!("../../crates/aeronix-browser/ui/settings.html");
-const HISTORY: &str = include_str!("../../crates/aeronix-browser/ui/history.html");
-const WARNING: &str = include_str!("../../crates/aeronix-browser/ui/warning.html");
-const INSECURE: &str = include_str!("../../crates/aeronix-browser/ui/insecure.html");
-const ARCADE: &str = include_str!("../../crates/aeronix-browser/ui/arcade.html");
-const COMMON_CSS: &str = include_str!("../../crates/aeronix-browser/ui/common.css");
-const WIDGETS_JS: &str = include_str!("../../crates/aeronix-browser/ui/widgets.js");
-const WIDGETS_CSS: &str = include_str!("../../crates/aeronix-browser/ui/widgets.css");
+const CHROME: &str = include_str!("../../crates/thoren-browser/ui/chrome.html");
+const DRAWER: &str = include_str!("../../crates/thoren-browser/ui/drawer.html");
+const GAMING: &str = include_str!("../../crates/thoren-browser/ui/gaming.html");
+const NEWTAB: &str = include_str!("../../crates/thoren-browser/ui/newtab.html");
+const OVERLAY: &str = include_str!("../../crates/thoren-browser/ui/overlay.html");
+const SETTINGS: &str = include_str!("../../crates/thoren-browser/ui/settings.html");
+const HISTORY: &str = include_str!("../../crates/thoren-browser/ui/history.html");
+const WARNING: &str = include_str!("../../crates/thoren-browser/ui/warning.html");
+const INSECURE: &str = include_str!("../../crates/thoren-browser/ui/insecure.html");
+const ARCADE: &str = include_str!("../../crates/thoren-browser/ui/arcade.html");
+const COMMON_CSS: &str = include_str!("../../crates/thoren-browser/ui/common.css");
+const WIDGETS_JS: &str = include_str!("../../crates/thoren-browser/ui/widgets.js");
+const WIDGETS_CSS: &str = include_str!("../../crates/thoren-browser/ui/widgets.css");
 pub const LOGO: &[u8] = include_bytes!("../../assets/logo.png");
 
 const CHARSET: &str = "<meta charset=\"utf-8\">";
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'";
 /// The screens post messages as they do on Windows; a script of ours in a separate, private part
-/// of the page passes them on (see `window::bridge`), and only on aeronix:// pages.
-const BRIDGE: &str = "<script>window.ipc={postMessage:(m)=>dispatchEvent(new CustomEvent('aeronix-ipc',{detail:m}))}</script>";
+/// of the page passes them on (see `window::bridge`), and only on thoren:// pages.
+const BRIDGE: &str = "<script>window.ipc={postMessage:(m)=>dispatchEvent(new CustomEvent('thoren-ipc',{detail:m}))}</script>";
 
 const NEWTAB_LINUX: &str = "<style>#widgets,[data-tg=newtab_widgets],.tg.sub,[data-tg=newtab_stats]{display:none!important}</style>";
 const OVERLAY_LINUX: &str = "<style>html,body{background:transparent}</style>";
@@ -60,14 +60,14 @@ h2:has(+.card [data-sw=gx_keys]),.card:has([data-sw=gx_keys]){display:none!impor
 /// (screen, words on Windows, words on Linux). The test below fails if a screen no longer has them.
 const WORDS: &[(&str, &str, &str)] = &[
     ("drawer", "link-tracking pings are off and Microsoft SmartScreen checks downloads.", "and link tracking is removed."),
-    ("drawer", "Every file you download is checked by Aeronix and Microsoft SmartScreen.", "Files are saved to your Downloads folder."),
+    ("drawer", "Every file you download is checked by Thoren and Microsoft SmartScreen.", "Files are saved to your Downloads folder."),
     ("drawer", "'Checked and ready'", "'Saved'"),
     ("drawer", "A blocked file is renamed so it cannot be run by accident.", "Be careful with programs from sites you do not know."),
     ("drawer", "Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps updated with the latest security fixes.", "Pages are drawn by WebKitGTK, which your Linux updates keep current."),
     ("drawer", "Cookies, cache, site storage and saved logins for all sites", "Cookies, cache and site storage for all sites"),
-    ("settings", "Your private browser, built into Aeronix Antivirus.", "Your private browser."),
-    ("settings", "Part of Aeronix Antivirus.", "The Linux version is open source (GPL 3.0)."),
-    ("settings", "Files are checked by Microsoft SmartScreen and Aeronix real-time protection.", "Where downloaded files are saved."),
+    ("settings", "Your private browser, built into Thoren Antivirus.", "Your private browser."),
+    ("settings", "Part of Thoren Antivirus.", "The Linux version is open source (GPL 3.0)."),
+    ("settings", "Files are checked by Microsoft SmartScreen and Thoren real-time protection.", "Where downloaded files are saved."),
     ("settings", "'Your Windows Downloads folder'", "'Your Downloads folder'"),
     ("settings", "C:\\\\Users\\\\you\\\\Downloads", "/home/you/Downloads"),
     ("settings", "A JPG, PNG, WebP, GIF or BMP from this PC", "A JPG, PNG or WebP from this computer"),
@@ -97,12 +97,12 @@ fn screen(name: &str, html: &str, extra: &str) -> Vec<u8> {
 
 pub fn serve(browser: &Browser, request: &URISchemeRequest) {
     let address = request.uri().map(String::from).unwrap_or_default();
-    let rest = address.strip_prefix("aeronix://").unwrap_or("");
+    let rest = address.strip_prefix("thoren://").unwrap_or("");
     let rest = rest.split(['?', '#']).next().unwrap_or("");
     let (page, path) = rest.split_once('/').unwrap_or((rest, ""));
     // Each screen may read only what it shows, and your picture is not for websites.
     let asking = request.web_view().and_then(|v| v.uri()).map(String::from).unwrap_or_default();
-    let from = |name: &str| asking.starts_with(&format!("aeronix://{name}"));
+    let from = |name: &str| asking.starts_with(&format!("thoren://{name}"));
 
     let html = "text/html; charset=utf-8";
     let css = "text/css; charset=utf-8";
@@ -120,7 +120,7 @@ pub fn serve(browser: &Browser, request: &URISchemeRequest) {
         ("newtab" | "settings" | "history", "api/state") if from(page) => Some((browser.api.borrow().clone().into_bytes(), json)),
         ("history", "api/history") if from("history") => Some((browser.store.borrow().history_json().into_bytes(), json)),
         ("newtab", "api/widgets") => Some((b"{}".to_vec(), json)),
-        (_, "wallpaper") if asking.starts_with("aeronix://") => browser.wallpaper().map(|(path, _)| (std::fs::read(&path).unwrap_or_default(), image_type(&path.to_string_lossy()))),
+        (_, "wallpaper") if asking.starts_with("thoren://") => browser.wallpaper().map(|(path, _)| (std::fs::read(&path).unwrap_or_default(), image_type(&path.to_string_lossy()))),
         ("chrome", "") => shown("chrome", CHROME, ""),
         ("drawer", "") => shown("drawer", DRAWER, DRAWER_LINUX),
         ("gaming", "") => shown("gaming", GAMING, GAMING_LINUX),
@@ -159,7 +159,7 @@ mod tests {
     fn every_screen_gets_the_message_channel() {
         for page in [CHROME, DRAWER, GAMING, NEWTAB, OVERLAY, SETTINGS, HISTORY, WARNING, INSECURE, ARCADE] {
             let out = String::from_utf8(screen("any", page, "<!--linux-->")).unwrap();
-            assert!(out.contains("aeronix-ipc") && out.contains("Content-Security-Policy") && out.contains("<!--linux-->"));
+            assert!(out.contains("thoren-ipc") && out.contains("Content-Security-Policy") && out.contains("<!--linux-->"));
         }
     }
 

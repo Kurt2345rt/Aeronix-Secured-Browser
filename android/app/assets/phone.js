@@ -5,7 +5,7 @@
   window.ipc = { postMessage: (message) => (port ? port.postMessage(message) : waiting.push(message)) };
   // The app hands over a private line, addressed to this page only.
   addEventListener('message', (e) => {
-    if (e.data !== 'aeronix' || !e.ports.length) return;
+    if (e.data !== 'thoren' || !e.ports.length) return;
     port = e.ports[0];
     for (const message of waiting.splice(0)) port.postMessage(message);
   });

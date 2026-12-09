@@ -2,18 +2,18 @@
 
 ## New in 0.4.2
 
-Nothing changes for Linux. This build keeps the Linux file in step with Aeronix 1.6.2, whose new features (deep scan, typing sound fixes) are in the Windows browser only.
+Nothing changes for Linux. This build keeps the Linux file in step with Thoren 1.6.2, whose new features (deep scan, typing sound fixes) are in the Windows browser only.
 
 ## Install (Ubuntu 24.04 or newer, 64-bit Intel or AMD)
 
 1. Download the `.deb` file below.
 2. Open a terminal and run:
 
-       sudo apt install ~/Downloads/aeronix-browser_0.4.2_amd64.deb
+       sudo apt install ~/Downloads/thoren-browser_0.4.2_amd64.deb
 
-3. Open **Aeronix Browser** from your apps.
+3. Open **Thoren Browser** from your apps.
 
-To remove it: `sudo apt remove aeronix-browser`
+To remove it: `sudo apt remove thoren-browser`
 
 ## What it has
 
@@ -28,4 +28,4 @@ Saved passwords, widgets, the network limit and a few more. See `linux/README.md
 
 ## Open source
 
-Aeronix Browser is free software under the GNU GPL version 3, on Windows, Android and Linux. A changed version you share must keep the author's name and use a different name and logo (see `NOTICE.md`). Copyright (C) 2026 Kurt Eronn Martin.
+Thoren Browser is free software under the GNU GPL version 3, on Windows, Android and Linux. A changed version you share must keep the author's name and use a different name and logo (see `NOTICE.md`). Copyright (C) 2026 Kurt Eronn Martin.

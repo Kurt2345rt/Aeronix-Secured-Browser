@@ -700,7 +700,7 @@ impl Window {
         let Some(tab) = self.current() else { return };
         let folder = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir);
         let when = glib::DateTime::now_local().and_then(|d| d.format("%Y%m%d-%H%M%S")).map(String::from).unwrap_or_default();
-        let path = folder.join(format!("Aeronix-{when}.png"));
+        let path = folder.join(format!("Thoren-{when}.png"));
         let weak = Rc::downgrade(self);
         tab.view.snapshot(SnapshotRegion::Visible, SnapshotOptions::empty(), None::<&gio::Cancellable>, move |result| {
             let saved = result.ok().is_some_and(|surface| std::fs::File::create(&path).is_ok_and(|mut file| surface.write_to_png(&mut file).is_ok()));

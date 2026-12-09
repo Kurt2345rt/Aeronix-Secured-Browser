@@ -1,11 +1,11 @@
-# Aeronix Browser for Linux (early test version)
+# Thoren Browser for Linux (early test version)
 
 It uses the same screens as the Windows browser. It is open source (see **Licence** below).
 
 ## Install (Ubuntu 24.04 or newer)
 
 1. Download the `.deb` file from the Linux release on this project's **Releases** page.
-2. Open a terminal and run: `sudo apt install ~/Downloads/aeronix-browser_0.4.2_amd64.deb`
+2. Open a terminal and run: `sudo apt install ~/Downloads/thoren-browser_0.4.2_amd64.deb`
 
 ## Or build it yourself
 
@@ -50,7 +50,7 @@ translating and extensions.
 Copyright (C) 2026 Kurt Eronn Martin.
 
 The Linux version is free software under the [GNU General Public License, version 3](LICENSE), like
-the rest of this project. The names "Aeronix Antivirus" and "Aeronix Browser" and the logo are not
+the rest of this project. The names "Thoren Antivirus" and "Thoren Browser" and the logo are not
 licensed: a changed version you share must use a different name and logo. See
 [NOTICE.md](../NOTICE.md).
 
@@ -58,6 +58,6 @@ The Rust libraries it uses keep their own licences.
 
 ## How tested it is
 
-GitHub builds it on Ubuntu 24.04 and runs `aeronix-browser --self-test`. It has had only a little use
+GitHub builds it on Ubuntu 24.04 and runs `thoren-browser --self-test`. It has had only a little use
 by hand, in a virtual machine. Downloads, menus and the sidebar apps' sign-in are not covered by the
 test.

@@ -1,4 +1,4 @@
-//! Aeronix Browser for Linux: WebKitGTK, with the Windows browser's screens, safety rules and
+//! Thoren Browser for Linux: WebKitGTK, with the Windows browser's screens, safety rules and
 //! gaming mode.
 
 // The list of settings is one long `json!`.
@@ -11,6 +11,7 @@ mod limits;
 mod menus;
 mod pages;
 mod panels;
+mod previous;
 mod rules;
 mod selftest;
 mod store;
@@ -47,7 +48,7 @@ pub struct Browser {
     ads: Option<blocking::Filter>,
     /// The normal tabs' cookies and files.
     pub normal: WebContext,
-    /// Aeronix's own bars: kept apart from the websites, and nothing of theirs is saved.
+    /// Thoren's own bars: kept apart from the websites, and nothing of theirs is saved.
     pub ui: WebContext,
     pub windows: RefCell<Vec<Rc<Window>>>,
     pub downloads: RefCell<Vec<Download>>,
@@ -101,7 +102,7 @@ impl Browser {
         }
     }
 
-    /// Turns on Aeronix's pages and the protections for a set of tabs.
+    /// Turns on Thoren's pages and the protections for a set of tabs.
     pub fn prepare(self: &Rc<Self>, context: &WebContext) {
         // Web pages run boxed in, away from your files.
         context.set_sandbox_enabled(true);
@@ -109,11 +110,11 @@ impl Browser {
             cookies.set_accept_policy(CookieAcceptPolicy::NoThirdParty);
         }
         if let Some(security) = context.security_manager() {
-            security.register_uri_scheme_as_secure("aeronix");
-            security.register_uri_scheme_as_cors_enabled("aeronix");
+            security.register_uri_scheme_as_secure("thoren");
+            security.register_uri_scheme_as_cors_enabled("thoren");
         }
         let browser = Rc::downgrade(self);
-        context.register_uri_scheme("aeronix", move |request| {
+        context.register_uri_scheme("thoren", move |request| {
             if let Some(browser) = browser.upgrade() {
                 pages::serve(&browser, request);
             }
@@ -181,7 +182,7 @@ fn private_folder(path: &Path) {
     }
 }
 
-/// The Aeronix colour for the window's edge, and dark system boxes, whatever the desktop's theme is.
+/// The Thoren colour for the window's edge, and dark system boxes, whatever the desktop's theme is.
 fn dress() {
     if let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
@@ -198,9 +199,9 @@ fn dress() {
 fn main() {
     let argument = std::env::args().nth(1);
     let testing = argument.as_deref() == Some("--self-test");
-    glib::set_prgname(Some("aeronix-browser"));
+    glib::set_prgname(Some("thoren-browser"));
     if gtk::init().is_err() {
-        eprintln!("Aeronix needs a desktop to run on.");
+        eprintln!("Thoren needs a desktop to run on.");
         std::process::exit(1);
     }
     // Before anything starts a page.
@@ -208,11 +209,14 @@ fn main() {
     dress();
 
     // The self-test keeps its cookies and settings away from your own.
-    let own = if testing { "aeronix-browser-selftest" } else { "aeronix-browser" };
+    let own = if testing { "thoren-browser-selftest" } else { "thoren-browser" };
     let data = glib::user_data_dir().join(own);
     let cache = glib::user_cache_dir().join(own);
     if testing {
         let _ = std::fs::remove_dir_all(&data);
+    }
+    if !testing {
+        previous::move_data(&glib::user_data_dir());
     }
     private_folder(&data);
     private_folder(&cache);

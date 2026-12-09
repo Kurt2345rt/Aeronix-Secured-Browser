@@ -2,14 +2,14 @@
 [workspace]
 
 [package]
-name = "aeronix-android"
+name = "thoren-android"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
 [lib]
-name = "aeronix"
+name = "thoren"
 crate-type = ["cdylib", "rlib"]
 
 # The same libraries and versions the Windows browser uses.

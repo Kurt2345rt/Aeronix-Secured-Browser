@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 #[allow(dead_code)]
-#[path = "../../crates/aeronix-core/src/webcheck.rs"]
+#[path = "../../crates/thoren-core/src/webcheck.rs"]
 mod webcheck;
 
 /// Search engines: key, name, address the words are added to.

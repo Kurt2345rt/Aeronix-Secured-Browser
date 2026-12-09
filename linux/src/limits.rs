@@ -86,7 +86,7 @@ pub struct Cap {
 impl Cap {
     /// Must run before the first page starts, so every page is born inside the group.
     pub fn new() -> Cap {
-        let name = format!("aeronix-browser-{}.scope", std::process::id());
+        let name = format!("thoren-browser-{}.scope", std::process::id());
         let pid = std::process::id().to_string();
         let made = run(
             "busctl",

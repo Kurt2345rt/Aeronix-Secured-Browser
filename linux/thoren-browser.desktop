@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Thoren Browser
+Comment=A browser with safety built in
+Exec=thoren-browser %u
+Icon=thoren-browser
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+Terminal=false

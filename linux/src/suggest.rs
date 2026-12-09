@@ -52,7 +52,7 @@ pub fn rows(typed: &str, search: &str, engine: &str, history: &[Visit], bookmark
 
     let opens = rules::address_for(typed, search);
     // Words would go to a search engine: ask with a made-up one and see whether it was used.
-    let is_search = rules::address_for(typed, "https://aeronix.invalid/?q=%s").starts_with("https://aeronix.invalid/");
+    let is_search = rules::address_for(typed, "https://thoren.invalid/?q=%s").starts_with("https://thoren.invalid/");
     out.push(if is_search {
         Row { kind: "search", title: format!("Search with {engine}"), url: opens, show: typed.to_string() }
     } else {

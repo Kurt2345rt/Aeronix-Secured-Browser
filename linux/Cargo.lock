@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "aeronix-linux"
+name = "thoren-linux"
 version = "0.4.2"
 dependencies = [
  "cairo-rs",

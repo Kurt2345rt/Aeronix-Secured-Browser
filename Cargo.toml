@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/aeronix-core", "crates/aeronix-browser", "crates/aeronix-browser-setup"]
+members = ["crates/thoren-core", "crates/thoren-browser", "crates/thoren-browser-setup"]
 
 [workspace.package]
 version = "5.0.0"

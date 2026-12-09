@@ -78,7 +78,7 @@ impl Window {
             item_x("screenshot", "", "Save a screenshot", "", false, tab.is_none()),
             item_x("star-quick", "", if quick { "Remove from new tab page" } else { "Add to new tab page" }, "", false, !page),
         ];
-        let help = vec![item("settings", "shortcuts", "Keyboard shortcuts", ""), item("settings", "about", "About Aeronix Browser", "")];
+        let help = vec![item("settings", "shortcuts", "Keyboard shortcuts", ""), item("settings", "about", "About Thoren Browser", "")];
         let clear = vec![
             json!({"note": "Deletes history, cookies, cache and site storage. You will be signed out of websites. Bookmarks stay."}),
             item_x("clear-data", "", "Delete now", "", true, false),
@@ -89,7 +89,7 @@ impl Window {
             row("window", item("win-new", "", "New window", "Ctrl+N")),
             row("maskwin", item("win-private", "", "New private window", "Ctrl+Shift+N")),
             sep(),
-            row("shield", item("shields", "", "Aeronix Shields", "")),
+            row("shield", item("shields", "", "Thoren Shields", "")),
             row("game", item("gaming", "", if gaming::on(self) { "Turn off gaming mode" } else { "Turn on gaming mode" }, "Ctrl+Shift+G")),
             sep(),
             row("key", item("settings", "privacy", "Privacy and security", "")),
@@ -288,7 +288,7 @@ impl Window {
             "settings" => self.open_settings(arg),
             "history" => self.open_history(),
             "arcade" => {
-                self.new_tab(Some("aeronix://arcade/".into()));
+                self.new_tab(Some("thoren://arcade/".into()));
             }
             "gaming" => self.toggle_gaming(),
             "clear-data" => self.clear_data(),

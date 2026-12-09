@@ -8,8 +8,8 @@ on:
     tags: ["linux-v*"]
     paths:
       - "linux/**"
-      - "crates/aeronix-browser/ui/**"
-      - "crates/aeronix-core/src/webcheck.rs"
+      - "crates/thoren-browser/ui/**"
+      - "crates/thoren-core/src/webcheck.rs"
       - "assets/logo.png"
       - ".github/workflows/linux.yml"
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           docker run --rm -v "$PWD/linux/target:/packages:ro" ubuntu:24.04 sh -ec '
             apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /packages/*.deb > /dev/null
-            if ldd /usr/bin/aeronix-browser | grep "not found"; then exit 1; fi
+            if ldd /usr/bin/thoren-browser | grep "not found"; then exit 1; fi
             echo "installs cleanly"'
 
       - name: Install it the way a person would
@@ -61,7 +61,7 @@ jobs:
       - name: Self-test in a real window
         run: |
           # A desktop tells the account's helper services which screen it is on; do the same.
-          xvfb-run -a sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY && aeronix-browser --self-test'
+          xvfb-run -a sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY && thoren-browser --self-test'
 
       - name: Take pictures
         run: |
@@ -71,7 +71,7 @@ jobs:
           take() {
             name=$1
             shift
-            aeronix-browser &
+            thoren-browser &
             sleep 12
             for action in "$@"; do xdotool $action; sleep 2; done
             sleep 1
@@ -81,15 +81,15 @@ jobs:
           }
           systemctl --user import-environment DISPLAY XAUTHORITY
           systemctl --user restart xdg-desktop-portal-gtk xdg-desktop-portal || true
-          rm -rf ~/.local/share/aeronix-browser
+          rm -rf ~/.local/share/thoren-browser
           page="mousemove 600 500 click 1"
           take newtab
           take menu "mousemove 1170 65 click 1"
           take panel "$page" "key ctrl+j"
           take settings "$page" "key ctrl+comma"
           take typing "$page" "key ctrl+l" "type --delay 150 you"
-          mkdir -p ~/.local/share/aeronix-browser
-          echo '{"gaming_mode": true, "gx_panel": "control"}' > ~/.local/share/aeronix-browser/settings.json
+          mkdir -p ~/.local/share/thoren-browser
+          echo '{"gaming_mode": true, "gx_panel": "control"}' > ~/.local/share/thoren-browser/settings.json
           take gaming
           END
           xvfb-run -a -s "-screen 0 1200x780x24" bash pictures.sh
@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" package/*.deb --verify-tag --prerelease \
-            --title "Aeronix Browser for Linux (V${GITHUB_REF_NAME#linux-v}, early test)" \
+            --title "Thoren Browser for Linux (V${GITHUB_REF_NAME#linux-v}, early test)" \
             --notes-file linux/release-notes.md
 
       # The Windows and Android release carries the Linux file too, so give it the new one.
@@ -133,9 +133,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           main_release=$(gh release view --json tagName --jq .tagName)
-          old=$(gh release view "$main_release" --json assets --jq '.assets[].name | select(startswith("aeronix-browser_"))')
+          old=$(gh release view "$main_release" --json assets --jq '.assets[].name | select(startswith("thoren-browser_"))')
           if [ -z "$old" ] || [ "$old" = "$(basename package/*.deb)" ]; then exit 0; fi
-          before=${old#aeronix-browser_}
+          before=${old#thoren-browser_}
           before=${before%%_*}
           gh release upload "$main_release" package/*.deb
           gh release delete-asset "$main_release" "$old" --yes

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kurt2345rt.aeronix">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kurt2345rt.thoren">
 
     <!-- The internet, Android's own fingerprint/PIN check for the optional lock, and showing
          Android's installer for an app you downloaded and chose to install (Android asks you
@@ -10,9 +10,9 @@
 
     <application
         android:name=".App"
-        android:label="Aeronix Browser"
+        android:label="Thoren Browser"
         android:icon="@mipmap/icon"
-        android:theme="@style/Aeronix"
+        android:theme="@style/Thoren"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
@@ -45,8 +45,8 @@
             android:name=".PrivateActivity"
             android:exported="false"
             android:process=":private"
-            android:taskAffinity="io.github.kurt2345rt.aeronix.private"
-            android:label="Aeronix Private"
+            android:taskAffinity="io.github.kurt2345rt.thoren.private"
+            android:label="Thoren Private"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode|fontScale" />

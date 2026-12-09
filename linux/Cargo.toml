@@ -1,12 +1,12 @@
 [package]
-name = "aeronix-linux"
+name = "thoren-linux"
 version = "0.4.2"
 edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
 [[bin]]
-name = "aeronix-browser"
+name = "thoren-browser"
 path = "src/main.rs"
 
 [dependencies]

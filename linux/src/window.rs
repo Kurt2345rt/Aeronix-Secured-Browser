@@ -27,7 +27,7 @@ const BARS: i32 = 84;
 const BOOKMARKS: i32 = 32;
 /// The border that resizes the window.
 const EDGE: i32 = 4;
-const MESSAGES: &str = "aeronix";
+const MESSAGES: &str = "thoren";
 
 /// Which part of the window sent a message.
 #[derive(Clone, Copy, PartialEq)]
@@ -76,7 +76,7 @@ impl Tab {
 
     pub fn is_ours(&self) -> bool {
         let address = self.address();
-        address.is_empty() || address.starts_with("aeronix:")
+        address.is_empty() || address.starts_with("thoren:")
     }
 
     pub fn title(&self) -> String {
@@ -85,13 +85,13 @@ impl Tab {
         }
         let address = self.address();
         let title = self.view.title().map(String::from).unwrap_or_default();
-        if !title.is_empty() && !title.starts_with("aeronix://") {
+        if !title.is_empty() && !title.starts_with("thoren://") {
             title
-        } else if address.starts_with("aeronix://arcade") {
+        } else if address.starts_with("thoren://arcade") {
             "Arcade".into()
-        } else if address.starts_with("aeronix://settings") {
+        } else if address.starts_with("thoren://settings") {
             "Settings".into()
-        } else if address.starts_with("aeronix://history") {
+        } else if address.starts_with("thoren://history") {
             "History".into()
         } else if self.is_ours() {
             "New tab".into()
@@ -100,7 +100,7 @@ impl Tab {
         }
     }
 
-    /// Opens one of Aeronix's own pages.
+    /// Opens one of Thoren's own pages.
     pub fn show_ours(&self, address: &str) {
         self.expect_ours.set(true);
         self.view.load_uri(address);
@@ -159,11 +159,11 @@ pub struct Window {
     pub bar_ready: Cell<bool>,
 }
 
-/// Passes messages from Aeronix's own pages to the browser. It lives in a part of the page that
-/// websites cannot reach, and does nothing anywhere but on aeronix:// pages.
+/// Passes messages from Thoren's own pages to the browser. It lives in a part of the page that
+/// websites cannot reach, and does nothing anywhere but on thoren:// pages.
 fn bridge() -> UserScript {
     UserScript::for_world(
-        "if (location.protocol === 'aeronix:') addEventListener('aeronix-ipc', (event) => webkit.messageHandlers.aeronix.postMessage(String(event.detail)));",
+        "if (location.protocol === 'thoren:') addEventListener('thoren-ipc', (event) => webkit.messageHandlers.thoren.postMessage(String(event.detail)));",
         UserContentInjectedFrames::TopFrame,
         UserScriptInjectionTime::Start,
         MESSAGES,
@@ -197,7 +197,7 @@ fn link_cleaner() -> UserScript {
           addEventListener('auxclick', clean, true);
         }})();"
     );
-    UserScript::for_world(&source, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, "aeronix-links", &[], &[])
+    UserScript::for_world(&source, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, "thoren-links", &[], &[])
 }
 
 /// A message channel for one view, sending what arrives to `receive`.
@@ -219,7 +219,7 @@ pub fn run_script(view: &WebView, script: &str) {
     view.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, |_| {});
 }
 
-/// One of the window's own screens: it shows an Aeronix page and never anything else.
+/// One of the window's own screens: it shows an Thoren page and never anything else.
 fn bar(browser: &Rc<Browser>, manager: &UserContentManager, address: &str) -> WebView {
     let view = WebView::builder().web_context(&browser.ui).user_content_manager(manager).build();
     view.connect_context_menu(|_, _, _, _| true);
@@ -230,7 +230,7 @@ fn bar(browser: &Rc<Browser>, manager: &UserContentManager, address: &str) -> We
                 .and_then(|d| d.navigation_action())
                 .and_then(|a| a.request())
                 .and_then(|r| r.uri())
-                .is_some_and(|u| !u.starts_with("aeronix://"));
+                .is_some_and(|u| !u.starts_with("thoren://"));
         if outside {
             decision.ignore();
         }
@@ -278,10 +278,10 @@ impl Window {
                 }
             })
         };
-        let chrome = bar(browser, &to(From::Bar), "aeronix://chrome/");
-        let side = bar(browser, &to(From::Side), "aeronix://gaming/");
-        let drawer = bar(browser, &to(From::Drawer), "aeronix://drawer/");
-        let popup = bar(browser, &to(From::Popup), "aeronix://overlay/");
+        let chrome = bar(browser, &to(From::Bar), "thoren://chrome/");
+        let side = bar(browser, &to(From::Side), "thoren://gaming/");
+        let drawer = bar(browser, &to(From::Drawer), "thoren://drawer/");
+        let popup = bar(browser, &to(From::Popup), "thoren://overlay/");
         popup.set_background_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.0));
 
         chrome.set_size_request(-1, BARS);
@@ -517,9 +517,9 @@ impl Window {
 
     pub fn new_page_address(&self) -> &'static str {
         if self.private {
-            "aeronix://newtab/?private=1"
+            "thoren://newtab/?private=1"
         } else {
-            "aeronix://newtab/"
+            "thoren://newtab/"
         }
     }
 
@@ -534,7 +534,7 @@ impl Window {
         let tab = self.new_view(None);
         self.add_tab(tab.clone());
         match address {
-            Some(address) if address.starts_with("aeronix:") => tab.show_ours(&address),
+            Some(address) if address.starts_with("thoren:") => tab.show_ours(&address),
             Some(address) => tab.view.load_uri(&address),
             None => {
                 tab.show_ours(self.new_page_address());
@@ -722,9 +722,9 @@ impl Window {
             return;
         }
         gaming::wake(&tab);
-        let own = ["arcade", "settings", "history"].iter().find(|name| text.trim_end_matches('/') == format!("aeronix://{name}"));
+        let own = ["arcade", "settings", "history"].iter().find(|name| text.trim_end_matches('/') == format!("thoren://{name}"));
         match own {
-            Some(name) => tab.show_ours(&format!("aeronix://{name}/")),
+            Some(name) => tab.show_ours(&format!("thoren://{name}/")),
             None => {
                 let address = rules::address_for(text, &self.browser.store.borrow().search());
                 tab.view.load_uri(&address);
@@ -735,7 +735,7 @@ impl Window {
 
     /// Goes to the tab already showing one of our pages, or opens it.
     fn open_page(self: &Rc<Self>, name: &str, section: &str) {
-        let prefix = format!("aeronix://{name}");
+        let prefix = format!("thoren://{name}");
         let found = self.tabs.borrow().iter().find(|t| t.address().starts_with(&prefix)).cloned();
         match found {
             Some(tab) => {
@@ -927,7 +927,7 @@ impl Window {
             window.apply_gaming();
             window.push_state();
             let tabs: Vec<Rc<Tab>> = window.tabs.borrow().clone();
-            for tab in tabs.iter().filter(|t| t.address().starts_with("aeronix://")) {
+            for tab in tabs.iter().filter(|t| t.address().starts_with("thoren://")) {
                 run_script(&tab.view, "window.__refresh && __refresh()");
             }
         }
@@ -961,7 +961,7 @@ impl Window {
     // ------------------------------------------------------------------ what the toolbar shows
 
     fn set_title(&self, page: Option<&str>) {
-        let own = if self.private { "Aeronix Private" } else { "Aeronix Browser" };
+        let own = if self.private { "Thoren Private" } else { "Thoren Browser" };
         match page.filter(|p| !p.is_empty()) {
             Some(page) => self.window.set_title(&format!("{page} - {own}")),
             None => self.window.set_title(own),
@@ -976,13 +976,13 @@ impl Window {
             .map(|t| {
                 let address = t.address();
                 let internal = t.is_ours();
-                let warning = address.starts_with("aeronix://warning");
-                let secure = if internal { "aeronix" } else if address.starts_with("https://") { "https" } else { "http" };
-                let named = ["arcade", "settings", "history"].iter().find(|n| address.starts_with(&format!("aeronix://{n}")));
-                let display = if warning || address.starts_with("aeronix://insecure") {
+                let warning = address.starts_with("thoren://warning");
+                let secure = if internal { "thoren" } else if address.starts_with("https://") { "https" } else { "http" };
+                let named = ["arcade", "settings", "history"].iter().find(|n| address.starts_with(&format!("thoren://{n}")));
+                let display = if warning || address.starts_with("thoren://insecure") {
                     t.warned.borrow().clone().unwrap_or_default()
                 } else if let Some(name) = named {
-                    format!("aeronix://{name}")
+                    format!("thoren://{name}")
                 } else if internal {
                     String::new()
                 } else {
@@ -1189,11 +1189,11 @@ impl Window {
     }
 
     /// Messages from our pages shown in a tab. A website can never get here: the channel only works
-    /// on aeronix:// pages, and the page showing is checked again.
+    /// on thoren:// pages, and the page showing is checked again.
     fn page_message(self: &Rc<Self>, page: u32, command: &str, message: &Value) {
         let Some(tab) = self.page(page) else { return };
         let showing = tab.committed.borrow().clone();
-        let on = |name: &str| showing.starts_with(&format!("aeronix://{name}/"));
+        let on = |name: &str| showing.starts_with(&format!("thoren://{name}/"));
         if on("warning") || on("insecure") {
             self.warning_message(&tab, command, on("insecure"));
         } else if on("settings") {
@@ -1335,7 +1335,7 @@ impl Window {
             }
             "drawer" => match text("name").as_str() {
                 "arcade" => {
-                    self.new_tab(Some("aeronix://arcade/".into()));
+                    self.new_tab(Some("thoren://arcade/".into()));
                 }
                 "settings" => self.open_settings(""),
                 "history" => self.open_history(),
@@ -1535,7 +1535,7 @@ impl Window {
     fn warn(&self, tab: &Rc<Tab>, danger: rules::Danger, address: String) {
         // A different number every time, so each warning is a page of its own.
         let once = RandomState::new().hash_one(&address);
-        let page = format!("aeronix://warning/?u={}&r={}&l={}&n={once:x}", encode(&address), encode(&danger.reason), danger.level);
+        let page = format!("thoren://warning/?u={}&r={}&l={}&n={once:x}", encode(&address), encode(&danger.reason), danger.level);
         *tab.warned.borrow_mut() = Some(address);
         let tab = tab.clone();
         // After the current decision has been handled, or it would cancel this page too.
@@ -1573,10 +1573,10 @@ impl Window {
         };
         let how = action.navigation_type();
         let Some(address) = action.request().and_then(|r| r.uri()) else { return false };
-        if address.starts_with("aeronix:") {
-            // Websites cannot open Aeronix's own pages.
+        if address.starts_with("thoren:") {
+            // Websites cannot open Thoren's own pages.
             let ours = tab.expect_ours.replace(false)
-                || tab.committed.borrow().starts_with("aeronix:")
+                || tab.committed.borrow().starts_with("thoren:")
                 || matches!(how, NavigationType::BackForward | NavigationType::Reload);
             if !ours {
                 decision.ignore();
@@ -1623,7 +1623,7 @@ impl Window {
             }
             tab.wanted_http.borrow_mut().take();
             *tab.warned.borrow_mut() = Some(http.clone());
-            let page = format!("aeronix://insecure/?u={}", encode(&http));
+            let page = format!("thoren://insecure/?u={}", encode(&http));
             let (tab, _window) = (tab.clone(), window);
             glib::idle_add_local_once(move || tab.show_ours(&page));
             true
@@ -1707,7 +1707,7 @@ impl Window {
             if let (Some(window), Some(tab)) = (window.upgrade(), of.upgrade()) {
                 let address = view.uri().map(String::from).unwrap_or_default();
                 if event == LoadEvent::Committed {
-                    if !address.starts_with("aeronix:") {
+                    if !address.starts_with("thoren:") {
                         tab.warned.borrow_mut().take();
                         // The secure version answered, so a later failure is just a failure.
                         tab.wanted_http.borrow_mut().take();

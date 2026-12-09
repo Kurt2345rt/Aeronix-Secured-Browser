@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="panel">#FF10162A</color>
-    <style name="Aeronix" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Thoren" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#FF3D7BFF</item>
         <item name="android:windowBackground">@color/panel</item>
         <item name="android:statusBarColor">#FF070A13</item>
         <item name="android:navigationBarColor">@color/panel</item>
-        <item name="android:alertDialogTheme">@style/AeronixDialog</item>
+        <item name="android:alertDialogTheme">@style/ThorenDialog</item>
     </style>
     <!-- Every pop-up in the app's own navy, with round corners. -->
-    <style name="AeronixDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+    <style name="ThorenDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FF5C93FF</item>
         <item name="android:windowBackground">@drawable/dialog_back</item>
     </style>
