@@ -216,6 +216,23 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 .btns button { height: 34px; padding: 0 18px; border-radius: 9px; background: var(--hover); font-weight: 600; }
 .btns .primary { background: var(--accent); color: var(--on-accent); }
 #err { color: #ff8793; font-size: 12px; min-height: 17px; }
+/* The list that opens under the search box. */
+#sbox { position: relative; width: 100%; z-index: 6; }
+#sg { position: absolute; left: 0; right: 0; top: calc(100% + 10px); display: none; padding: 8px; border-radius: 22px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 22px 60px #000b; backdrop-filter: blur(20px); z-index: 7; animation: pop .14s var(--ease); }
+#sg.on { display: block; }
+#sg .head { padding: 6px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sr { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 6px 12px; border-radius: 14px; cursor: default; }
+.sr:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.sr.on { background: var(--hover); box-shadow: inset 3px 0 var(--accent); }
+.sr .si { width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; background: #ffffff14; color: var(--muted); overflow: hidden; }
+.sr .si svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sr .si img { width: 22px; height: 22px; border-radius: 5px; }
+.sr .st { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sr .st b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr .st span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr.page .st span, .sr.site .st span { color: var(--accent-2); }
+/* With no widgets under it, the counts card must not touch the bottom edge of the window. */
+body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
 /* Big windows get room to breathe: everything sits further apart, and the counts and widgets rest
    at the bottom, with the background showing in between.
    body[class] outranks the tighter spacing in widgets.css. */
@@ -252,7 +269,7 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
   <div class="clock" id="clock" style="display:none"><div class="time"><span id="time"></span><small id="ampm"></small></div><div class="greet" id="greet"></div></div>
   <div class="brand"><img src="/logo.png" alt=""><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span>Browser</span></h1></div>
   <div class="tagline"><i></i><b>PLAY HARD. BROWSE SAFE.</b><i></i></div>
-  <form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off"><button type="submit">Search</button></form>
+  <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
   <div class="private-card"><b>Private tab</b>Nothing from this tab is saved: no cookies, site data or cache stay after you close it, and it never shows up in your history or under recently visited. Shields and Site Watch still protect you. Your internet provider and the sites you visit can still see your traffic.</div>
   <div id="tiles"></div>
   <div class="stats" style="display:none">
@@ -755,7 +772,87 @@ $('eSave').onclick = save;
 $('edit').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
 
-$('f').addEventListener('submit', (e) => { e.preventDefault(); const v = $('q').value.trim(); if (v) post({ cmd: 'navigate', text: v }); });
+// The list under the search box: this PC's history, bookmarks and sites, and, if switched on in
+// Settings, ideas from the search engine.
+const SGI = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  go: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  page: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+};
+let sgLocal = [], sgOnline = [], sgRows = [], sgPick = -1, sgSeq = 0, sgOwn = '', sgHead = '', sgTimer = 0;
+const sgSvg = (k) => '<svg viewBox="0 0 24 24">' + (SGI[k] || SGI.search) + '</svg>';
+function sgMerge() {
+  const seen = new Set(sgLocal.map((r) => r.show.toLowerCase()));
+  sgRows = sgLocal.concat(sgOnline.filter((t) => !seen.has(t.toLowerCase())).slice(0, 5).map((t) => ({ kind: 'search', main: t, side: '', url: t, show: t })));
+  sgDraw();
+}
+function sgDraw() {
+  const q = $('q'), box = $('sg');
+  if (!sgRows.length) { box.classList.remove('on'); box.innerHTML = ''; q.setAttribute('aria-expanded', 'false'); return; }
+  box.innerHTML = (sgHead ? '<div class="head">' + esc(sgHead) + '</div>' : '') + sgRows.map((r, i) => {
+    const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'site';
+    const icon = page && r.host ? '<img src="https://' + esc(r.host) + '/favicon.ico" alt="" draggable="false" onerror="this.parentNode.innerHTML=sgSvg(\'page\')">' : sgSvg(r.kind === 'go' ? 'go' : 'search');
+    return '<div class="sr ' + (page ? 'page ' : '') + esc(r.kind) + (i === sgPick ? ' on' : '') + '" role="option" data-i="' + i + '"><div class="si">' + icon + '</div><div class="st"><b>' + esc(r.main) + '</b>' + (r.side ? '<span>' + esc(r.side) + '</span>' : '') + '</div></div>';
+  }).join('');
+  box.classList.add('on'); q.setAttribute('aria-expanded', 'true');
+}
+function sgClose() { sgLocal = []; sgOnline = []; sgRows = []; sgPick = -1; sgDraw(); }
+function sgAsk() {
+  const text = $('q').value;
+  sgSeq++;
+  post({ cmd: 'nt-suggest', text, seq: sgSeq });
+}
+window.ntSuggest = (o) => {
+  if (o.seq !== sgSeq || document.activeElement !== $('q')) return;
+  sgHead = o.head || ''; sgOnline = [];
+  sgLocal = o.rows.map((r) => {
+    const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'site';
+    return Object.assign({}, r, { main: page ? (r.title || r.show) : r.show, side: page ? r.show : r.title });
+  });
+  sgPick = o.picked == null ? -1 : o.picked; sgOwn = $('q').value;
+  sgMerge();
+};
+window.ntOnline = (o) => {
+  if (o.seq !== sgSeq || document.activeElement !== $('q')) return;
+  sgOnline = o.items; sgMerge();
+};
+// The row that Enter or a click opens: the one you see.
+function sgOpen(i, tab) {
+  const r = sgRows[i];
+  if (!r) return false;
+  sgClose();
+  if (tab) post({ cmd: 'open', url: r.url }); else post({ cmd: 'navigate', text: r.url });
+  return true;
+}
+$('q').addEventListener('input', () => { sgOwn = $('q').value; sgPick = -1; clearTimeout(sgTimer); sgTimer = setTimeout(sgAsk, 60); });
+$('q').addEventListener('focus', sgAsk);
+$('q').addEventListener('blur', () => { sgClose(); post({ cmd: 'nt-suggest-end' }); });
+$('q').addEventListener('keydown', (e) => {
+  if (!sgRows.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    // One more stop than rows: back to what was typed.
+    const n = sgRows.length + 1, at = sgPick < 0 ? n - 1 : sgPick;
+    const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    sgPick = next === n - 1 ? -1 : next;
+    $('q').value = sgPick < 0 ? sgOwn : sgRows[sgPick].show;
+    sgDraw();
+  } else if (e.key === 'Escape') {
+    e.stopPropagation(); if (sgPick >= 0) $('q').value = sgOwn; sgClose();
+  }
+});
+// On press, so the box keeps the keyboard.
+$('sg').addEventListener('pointerdown', (e) => {
+  const row = e.target.closest('.sr'); e.preventDefault();
+  if (row && e.button !== 2) sgOpen(+row.dataset.i, e.button === 1 || e.ctrlKey);
+});
+$('f').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('q').value.trim();
+  // The first row stands for the typed text; Enter on a row that was arrowed to opens that row.
+  if (sgPick >= 0 && sgOpen(sgPick, false)) return;
+  if (v) { sgClose(); post({ cmd: 'navigate', text: v }); }
+});
 $('sh').onclick = () => post({ cmd: 'drawer', name: 'shields' });
 $('st').onclick = () => post({ cmd: 'drawer', name: 'settings' });
 $('gm').onclick = () => post({ cmd: 'drawer', name: 'arcade' });

@@ -375,6 +375,7 @@ const PAGES = {
     return head('Search engine', 'Used when you type something in the address bar that is not a web address.') +
       '<div class="card"><div class="engines u" data-kw="search engine google duckduckgo brave bing startpage default">' + S.engines.map((e) => '<div class="eng' + (e.id === S.settings.search ? ' on' : '') + '" data-engine="' + e.id + '"><i></i>' + esc(e.name) + '</div>').join('') + '</div></div>' +
       (cs ? card('<div class="row u"><div class="t"><b>Custom search address</b><span>Use %s where the search words go, for example https://example.com/?q=%s</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="customSearch" value="' + esc(S.settings.custom_search || '') + '" placeholder="https://example.com/search?q=%s"></div>') : '') +
+      card(tog('search_suggestions', 'Search ideas on the new tab page', 'While you type in the new tab search box, ask your search engine for ideas, such as "github login". What you type is sent to it, so this is off unless you switch it on. Never used in private tabs, and not for Startpage or a custom address')) +
       '<div class="note">DuckDuckGo, Brave Search and Startpage do not build a profile about you.</div>';
   },
   startup() {
@@ -402,7 +403,7 @@ const PAGES = {
       '<h2>Speed</h2>' + card(
         tog('hardware_accel', 'Use hardware acceleration', 'Draws pages on the graphics card (GPU) so they scroll and animate smoothly. Needs a restart'),
         tog('smooth_scroll', 'Smooth scrolling', 'Pages glide instead of jumping. Needs a restart')) +
-      '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Tabs you are not using go to sleep and free up memory. They wake up when you click them')) +
+      '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Idle tabs go to sleep after 10 minutes, then unload, and load again when you click them. Meetings, quizzes, calls, pinned tabs and tabs you typed in are left running')) +
       '<h2>Pages</h2>' + card(
         tog('force_dark_sites', 'Dark mode for websites', 'Makes light websites dark. Needs a restart'),
         tog('autoplay_block', 'Block autoplay', 'Videos and audio wait until you click. Needs a restart'),

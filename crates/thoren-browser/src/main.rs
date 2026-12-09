@@ -16,6 +16,7 @@ mod appmenu;
 mod extensions;
 mod extras;
 mod linkcheck;
+mod memory;
 mod deepscan;
 mod pagemenu;
 mod qr;
@@ -95,6 +96,10 @@ pub enum Ev {
     NewVersion(updates::Release),
     UpdateAnswer(Result<Option<updates::Release>, String>),
     UpdateFetched(Result<updates::Fetched, String>),
+    /// A tab left alone for a while says whether anything was typed into it.
+    Idle(u32, bool),
+    /// Ideas from the search engine for the new tab page's search box: tab, request, ideas.
+    SearchIdeas(u32, u64, Vec<String>),
     /// Windows Hello answered.
     Hello(hello::Unlock, hello::Answer),
     /// Messages from the cast window and the recording view, and news about devices.
@@ -204,7 +209,7 @@ pub struct NavShared {
 
 struct Tab {
     id: u32,
-    view: WebView,
+    view: memory::Page,
     title: String,
     url: String,
     private: bool,
@@ -213,8 +218,10 @@ struct Tab {
     /// The tab group it is in, 0 for none.
     group: u32,
     muted: bool,
-    /// Frozen by gaming mode until it is selected again.
+    /// Frozen, or unloaded, until it is selected again.
     asleep: bool,
+    /// It said nothing was typed into it, so Memory Saver may unload it.
+    clean: bool,
     /// When it was last in front.
     used: Instant,
     net: std::rc::Rc<limits::TabNet>,
@@ -317,6 +324,7 @@ struct App {
     /// A newer version that was found, or empty.
     new_version: String,
     update: updates::Update,
+    memory_checked: Instant,
     /// Recently visited sites; stays empty unless the new tab page is set to show them.
     recent: Vec<store::Bookmark>,
     last_state: String,
@@ -805,6 +813,7 @@ impl App {
             .with_initialization_script_for_main_only(amp, true)
             .with_initialization_script_for_main_only(language, false)
             .with_initialization_script_for_main_only(copy_guard, false)
+            .with_initialization_script_for_main_only(memory::BUSY_SCRIPT, false)
             .with_initialization_script_for_main_only(script, false)
             .with_initialization_script_for_main_only(gaming::keys::SCRIPT, false)
             .with_initialization_script_for_main_only(vault::SCRIPT, true)
@@ -924,7 +933,7 @@ impl App {
             let _ = view.zoom(zoom);
         }
         let _ = view.set_visible(false);
-        Some(Tab { id, view, title: String::new(), url: url.into(), private, loading: true, pinned: false, group: 0, muted: false, asleep: false, used: Instant::now(), net, stats, redirects: 0, redirect: String::new(), traps: 0, trap_script, calm_script, zoom, can_back: false, can_fwd: false, noted: (String::new(), String::new(), Instant::now()) })
+        Some(Tab { id, view: memory::Page::new(view), title: String::new(), url: url.into(), private, loading: true, pinned: false, group: 0, muted: false, asleep: false, clean: false, used: Instant::now(), net, stats, redirects: 0, redirect: String::new(), traps: 0, trap_script, calm_script, zoom, can_back: false, can_fwd: false, noted: (String::new(), String::new(), Instant::now()) })
     }
 
     fn select(&mut self, id: u32) {
@@ -959,6 +968,11 @@ impl App {
                 self.wake_tab(i);
             }
         }
+        // The other half of split view too.
+        let others: Vec<u32> = self.tabs.iter().filter(|t| t.asleep && self.page_visible(t.id)).map(|t| t.id).collect();
+        for i in others.into_iter().filter_map(|id| self.tab_index(id)).collect::<Vec<_>>() {
+            self.wake_tab(i);
+        }
         for t in &self.tabs {
             let _ = t.view.set_visible(self.page_visible(t.id));
         }
@@ -976,13 +990,14 @@ impl App {
         self.push_state();
     }
 
-    /// Memory Saver: tabs in the background get a low memory target, so Chromium trims them.
+    /// Tabs behind, and sleeping ones, get a low memory target: the engine trims what they hold on
+    /// to, and they carry on running. A call or something playing is left as it is.
     fn apply_memory(&self) {
-        let saver = self.settings.b("memory_saver");
         for t in &self.tabs {
-            let level = if t.asleep || (saver && !self.page_visible(t.id)) { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let behind = !self.page_visible(t.id) && !memory::must_stay(&t.url) && !gaming::playing_audio(t);
+            let level = if t.asleep || behind { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
             unsafe {
-                if let Ok(w19) = t.view.webview().cast::<ICoreWebView2_19>() {
+                if let Some(Ok(w19)) = t.view.webview().map(|w| w.cast::<ICoreWebView2_19>()) {
                     let _ = w19.SetMemoryUsageTargetLevel(level);
                 }
             }
@@ -996,7 +1011,7 @@ impl App {
             return;
         }
         let _ = t.view.set_visible(false);
-        let core = t.view.webview();
+        let Some(core) = t.view.webview() else { return };
         unsafe {
             if let Ok(w) = core.cast::<ICoreWebView2_8>() {
                 let _ = w.SetIsMuted(true);
@@ -1085,7 +1100,7 @@ impl App {
         if self.settings.b("clear_on_exit") && !others {
             self.clear_recent();
             history::clear();
-            if let Some(t) = self.tabs.first() {
+            if let Some(t) = self.tabs.iter().find(|t| t.view.loaded()) {
                 let _ = t.view.clear_all_browsing_data();
             }
         }
@@ -1193,11 +1208,13 @@ impl App {
         let groups: Vec<&groups::Group> = self.groups.iter().filter(|g| kept.iter().any(|t| t.group == g.id)).collect();
         // (address, pinned, which of the groups counted from 1, or 0)
         let tabs: Vec<(String, bool, usize)> = kept.iter().map(|t| (t.url.clone(), t.pinned, groups.iter().position(|g| g.id == t.group).map_or(0, |p| p + 1))).collect();
+        // Titles ride along; a title alone changing is not worth writing the file for.
+        let titles: Vec<String> = kept.iter().map(|t| t.title.clone()).collect();
         let groups: Vec<(String, &str, bool)> = groups.iter().map(|g| (g.name.clone(), g.color, g.folded)).collect();
         let active = kept.iter().position(|t| t.id == self.active).unwrap_or(0);
         let key = format!("{tabs:?}{groups:?}{active}");
         if force || key != self.last_session {
-            store::save_session(&tabs, active, &groups);
+            store::save_session(&tabs, &titles, active, &groups);
             self.last_session = key;
         }
     }
@@ -1295,7 +1312,7 @@ impl App {
         let t = &mut self.tabs[i];
         t.muted = !t.muted;
         unsafe {
-            if let Ok(w8) = t.view.webview().cast::<ICoreWebView2_8>() {
+            if let Some(Ok(w8)) = t.view.webview().map(|w| w.cast::<ICoreWebView2_8>()) {
                 let _ = w8.SetIsMuted(t.muted);
             }
         }
@@ -1465,12 +1482,14 @@ impl App {
         *self.shared.site_off.write().unwrap() = self.off_sites().into_iter().collect();
         self.shared.set_guard(s);
         for t in self.tabs.iter().chain(self.side_apps()) {
-            guard::set_script(&t.view.webview(), &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), &self.off_sites()));
+            if let Some(core) = t.view.webview() {
+                guard::set_script(&core, &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), &self.off_sites()));
+            }
         }
         let swipe = s.b("swipe_nav");
         for t in self.tabs.iter().chain(self.side_apps()) {
             unsafe {
-                if let Ok(s6) = t.view.webview().Settings().and_then(|x| x.cast::<ICoreWebView2Settings6>()) {
+                if let Some(Ok(s6)) = t.view.webview().map(|w| w.Settings().and_then(|x| x.cast::<ICoreWebView2Settings6>())) {
                     let _ = s6.SetIsSwipeNavigationEnabled(swipe);
                 }
             }
@@ -2384,6 +2403,11 @@ impl App {
                     self.open_tab(&u, false);
                 }
             }
+            "nt-suggest" if internal("newtab") => {
+                let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                self.newtab_suggest(id, &s("text"), seq);
+            }
+            "nt-suggest-end" if internal("newtab") => self.forget_sources(),
             "sc-save" if internal("newtab") => {
                 if self.settings.save_shortcut(&s("orig"), &s("title"), &s("url")) {
                     self.lists_changed();
@@ -2498,6 +2522,8 @@ impl App {
             Ev::NewVersion(release) => self.found_update(release),
             Ev::UpdateAnswer(answer) => self.update_answer(answer),
             Ev::UpdateFetched(result) => self.update_fetched(result),
+            Ev::Idle(id, typed) => self.tab_idle(id, typed),
+            Ev::SearchIdeas(id, seq, items) => self.search_ideas(id, seq, items),
             Ev::Warn(id, url, reason, level) => {
                 thoren_core::log::write(format!("Thoren Browser: warned before opening {}", shields::host_of(&url)));
                 self.load_in(id, &pages::warning_url(&url, &reason, level));
@@ -2584,7 +2610,7 @@ impl App {
     fn refresh_tab(&mut self, i: usize) {
         let t = &mut self.tabs[i];
         let was_own = own_page(&t.url);
-        if let Ok(u) = t.view.url() {
+        if let Some(u) = t.view.url() {
             t.url = u;
         }
         t.can_back = t.view.can_go_back().unwrap_or(false);
@@ -2623,6 +2649,7 @@ impl App {
         }
         self.save_session(false);
         self.gaming_tick();
+        self.save_memory();
         // Create the side panels in the background shortly after start, so they open instantly.
         if !self.prewarmed && self.started.elapsed() > Duration::from_millis(1200) {
             self.prewarmed = true;
@@ -2901,6 +2928,7 @@ fn main() {
         closed: Vec::new(),
         new_version: String::new(),
         update: Default::default(),
+        memory_checked: Instant::now(),
         recent: Vec::new(),
         last_state: String::new(),
         last_session: String::new(),
@@ -2985,14 +3013,20 @@ fn main() {
     } else if !app.mark.first {
         app.open_tab(NEWTAB, false);
     } else if startup == "continue" {
-        let (tabs, active, saved) = store::load_session();
+        let (tabs, titles, active, saved) = store::load_session();
         if tabs.is_empty() {
             app.open_tab(NEWTAB, false);
         } else {
             let groups: Vec<u32> = saved.iter().map(|(name, colour, folded)| app.add_group(name, groups::color(colour), *folded)).collect();
             for (i, (u, pinned, group)) in tabs.iter().enumerate() {
                 let before = app.next_id;
-                app.open_tab_ex(u, false, *pinned, i == active.min(tabs.len() - 1));
+                let front = i == active.min(tabs.len() - 1);
+                // As in other browsers, the tabs behind load when you first go to them.
+                if !front && !*pinned && app.settings.b("memory_saver") && store::is_web_url(u) && !pages::is_internal(u) {
+                    app.add_unloaded_tab(u, &titles[i]);
+                } else {
+                    app.open_tab_ex(u, false, *pinned, front);
+                }
                 if let (Some(&g), Some(t)) = (group.checked_sub(1).and_then(|n| groups.get(n)), app.tab_index(before)) {
                     app.tabs[t].group = g;
                 }

@@ -148,6 +148,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // performance and accessibility
     ("hardware_accel", Kind::Bool, "true"),
     ("memory_saver", Kind::Bool, "false"),
+    ("search_suggestions", Kind::Bool, "false"),
     ("smooth_scroll", Kind::Bool, "true"),
     ("force_dark_sites", Kind::Bool, "false"),
     ("autoplay_block", Kind::Bool, "false"),
@@ -627,33 +628,34 @@ pub fn add_recent(list: &mut Vec<Bookmark>, title: &str, url: &str) {
 // ---------------------------------------------------------------- session
 
 /// `groups` are (name, colour, collapsed); a tab's number is which of them it is in, from 1, or 0.
-pub fn save_session(tabs: &[(String, bool, usize)], active: usize, groups: &[(String, &str, bool)]) {
+pub fn save_session(tabs: &[(String, bool, usize)], titles: &[String], active: usize, groups: &[(String, &str, bool)]) {
     let _ = std::fs::create_dir_all(browser_dir());
     let v = json!({
         "active": active,
-        "tabs": tabs.iter().map(|(u, p, g)| json!({"u": u, "p": p, "g": g})).collect::<Vec<_>>(),
+        "tabs": tabs.iter().zip(titles).map(|((u, p, g), t)| json!({"u": u, "p": p, "g": g, "t": t})).collect::<Vec<_>>(),
         "groups": groups.iter().map(|(n, c, f)| json!({"n": n, "c": c, "f": f})).collect::<Vec<_>>(),
     });
     let _ = std::fs::write(session_file(), v.to_string());
 }
 
-/// Tabs open when the browser was last closed: (url, pinned, group), which one was active, and the
-/// groups (name, colour, collapsed).
+/// Tabs open when the browser was last closed: (url, pinned, group), their titles, which one was
+/// active, and the groups (name, colour, collapsed).
 #[allow(clippy::type_complexity)]
-pub fn load_session() -> (Vec<(String, bool, usize)>, usize, Vec<(String, String, bool)>) {
+pub fn load_session() -> (Vec<(String, bool, usize)>, Vec<String>, usize, Vec<(String, String, bool)>) {
     let Ok(text) = std::fs::read_to_string(session_file()) else { return Default::default() };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return Default::default() };
-    let tabs: Vec<(String, bool, usize)> = v
+    let (tabs, titles): (Vec<(String, bool, usize)>, Vec<String>) = v
         .get("tabs")
         .and_then(Value::as_array)
         .map(|a| {
             a.iter()
                 .filter_map(|t| {
                     let u = t.get("u")?.as_str()?.to_string();
-                    (is_web_url(&u) || u.starts_with("https://thoren.")).then(|| (u, t.get("p").and_then(Value::as_bool).unwrap_or(false), t.get("g").and_then(Value::as_u64).unwrap_or(0) as usize))
+                    let title = t.get("t").and_then(Value::as_str).unwrap_or("").to_string();
+                    (is_web_url(&u) || u.starts_with("https://thoren.")).then(|| ((u, t.get("p").and_then(Value::as_bool).unwrap_or(false), t.get("g").and_then(Value::as_u64).unwrap_or(0) as usize), title))
                 })
-                .take(60)
-                .collect()
+                .take(500)
+                .unzip()
         })
         .unwrap_or_default();
     let groups = v
@@ -664,7 +666,7 @@ pub fn load_session() -> (Vec<(String, bool, usize)>, usize, Vec<(String, String
             a.iter().take(60).map(|g| (text(g, "n"), text(g, "c"), g.get("f").and_then(Value::as_bool).unwrap_or(false))).collect()
         })
         .unwrap_or_default();
-    (tabs, v.get("active").and_then(Value::as_u64).unwrap_or(0) as usize, groups)
+    (tabs, titles, v.get("active").and_then(Value::as_u64).unwrap_or(0) as usize, groups)
 }
 
 // ---------------------------------------------------------------- bookmark import

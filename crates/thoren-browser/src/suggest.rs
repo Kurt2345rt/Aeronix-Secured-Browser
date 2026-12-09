@@ -2,6 +2,9 @@
 //! sites and a short built-in list of well-known sites): nothing typed is sent anywhere before the
 //! user opens something.
 //!
+//! The search box on the new tab page shows the same list in the page itself. Only there, and only
+//! if switched on in Settings, what is typed is also sent to the search engine for ideas.
+//!
 //! The list is drawn by the overlay view, but the keyboard stays in the address bar. What is
 //! highlighted is always what Enter opens.
 
@@ -12,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use crate::history::{self, Visit};
 use crate::shields::host_of;
 use crate::store::{self, Bookmark};
-use crate::{bring_to_front, rect, App, Mode};
+use crate::{bring_to_front, pages, rect, App, Mode};
 
 const MAX_ROWS: usize = 8;
 const ROW_H: f64 = 34.0;
@@ -357,6 +360,54 @@ impl App {
         }
     }
 
+    /// The search box on the new tab page: the same rows, drawn by the page, and the search engine's
+    /// ideas too if that is switched on. Never in a private tab.
+    pub(crate) fn newtab_suggest(&mut self, id: u32, typed: &str, seq: u64) {
+        let Some(i) = self.tab_index(id) else { return };
+        if !pages::is_internal(&self.tabs[i].url) {
+            return;
+        }
+        if self.sugg.from.is_none() {
+            let saved: Vec<Bookmark> = self.settings.bookmarks.iter().chain(&self.settings.shortcuts).cloned().collect();
+            self.sugg.from = Some(Sources::new(&history::all(), &saved));
+        }
+        let text = typed.trim();
+        let search = self.settings.search_url(text);
+        let address = Some(store::resolve_input(text, &self.settings)).filter(|a| !text.is_empty() && *a != search);
+        let Some(from) = &self.sugg.from else { return };
+        let list = rows(typed, from, address.as_deref(), &search, history::now());
+        let engine = self.settings.engine_name();
+        let shown: Vec<Value> = list
+            .iter()
+            .map(|r| json!({"kind": r.kind, "title": if r.kind == "search" { format!("{engine} search") } else if r.kind == "go" { "Open this address".to_string() } else { r.title.clone() }, "show": r.show, "url": r.url, "host": host_of(&r.url)}))
+            .collect();
+        let head = if text.is_empty() { "Recent" } else { "" };
+        let picked = (!text.is_empty()).then_some(0);
+        let js = format!("window.ntSuggest && ntSuggest({})", json!({"seq": seq, "text": typed, "rows": shown, "head": head, "picked": picked}));
+        let _ = self.tabs[i].view.evaluate_script(&js);
+        // Ideas from the search engine: only when asked for, and never for an address or in private.
+        let endpoint = suggest_endpoint(&self.settings.s("search"));
+        if let (true, false, true, false, Some(base)) = (self.settings.b("search_suggestions"), self.tabs[i].private, !text.is_empty() && text.len() <= 100, address.is_some(), endpoint) {
+            let (proxy, query) = (self.proxy.clone(), text.to_string());
+            std::thread::spawn(move || {
+                let Ok(body) = thoren_core::updater::download(&format!("{base}{}", encode_query(&query))) else { return };
+                let items = parse_ideas(&String::from_utf8_lossy(&body), &query);
+                let _ = proxy.send_event(crate::Ev::SearchIdeas(id, seq, items));
+            });
+        }
+    }
+
+    /// The new tab page's box lost the keyboard: the next use reads the history afresh.
+    pub(crate) fn forget_sources(&mut self) {
+        self.sugg.from = None;
+    }
+
+    /// Ideas from the search engine arrived.
+    pub(crate) fn search_ideas(&mut self, id: u32, seq: u64, items: Vec<String>) {
+        let Some(i) = self.tab_index(id) else { return };
+        let _ = self.tabs[i].view.evaluate_script(&format!("window.ntOnline && ntOnline({})", json!({"seq": seq, "items": items})));
+    }
+
     /// The address bar lost the keyboard. A click on the list does that too, and must not close it
     /// before the click is heard.
     pub(crate) fn address_left(&mut self) {
@@ -397,10 +448,47 @@ impl App {
     }
 }
 
+/// Where each search engine answers "what might this person be looking for". None for the ones
+/// that have no such page.
+fn suggest_endpoint(engine: &str) -> Option<&'static str> {
+    match engine {
+        "google" => Some("https://suggestqueries.google.com/complete/search?client=firefox&q="),
+        "duckduckgo" => Some("https://duckduckgo.com/ac/?type=list&q="),
+        "brave" => Some("https://search.brave.com/api/suggest?q="),
+        "bing" => Some("https://api.bing.com/osjson.aspx?query="),
+        _ => None,
+    }
+}
+
+fn encode_query(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The answer is `["what was asked", ["idea", "idea", ...]]`.
+fn parse_ideas(body: &str, asked: &str) -> Vec<String> {
+    let Ok(Value::Array(parts)) = serde_json::from_str::<Value>(body) else { return Vec::new() };
+    let Some(Value::Array(ideas)) = parts.get(1) else { return Vec::new() };
+    ideas
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|s| s.trim().chars().take(120).collect::<String>())
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(asked.trim()))
+        .take(6)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn ideas_from_the_search_engine() {
+        assert_eq!(parse_ideas(r#"["git",["git","github","github login","gitlab"]]"#, "git"), ["github", "github login", "gitlab"]);
+        assert!(parse_ideas("not json", "git").is_empty());
+        assert!(parse_ideas(r#"{"a":1}"#, "git").is_empty());
+        assert_eq!(encode_query("a b&c/é"), "a%20b%26c%2F%C3%A9");
+        assert!(suggest_endpoint("google").is_some() && suggest_endpoint("custom").is_none() && suggest_endpoint("startpage").is_none());
+    }
     const DAY: u64 = 86_400_000;
 
     fn visit(url: &str, title: &str, day: u64) -> Visit {

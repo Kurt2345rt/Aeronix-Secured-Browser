@@ -10,7 +10,6 @@ use serde_json::json;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{GetProcessExtendedInfosCompletedHandler, TrySuspendCompletedHandler};
 use windows::core::{Interface, BOOL};
-use wry::WebViewExtWindows;
 
 use crate::{limits, pages, App, Ev, Mode, Tab};
 
@@ -70,10 +69,10 @@ fn set_muted(core: &ICoreWebView2, muted: bool) {
     }
 }
 
-fn playing_audio(t: &Tab) -> bool {
+pub(crate) fn playing_audio(t: &Tab) -> bool {
     let mut on = BOOL::default();
     unsafe {
-        if let Ok(w) = t.view.webview().cast::<ICoreWebView2_8>() {
+        if let Some(Ok(w)) = t.view.webview().map(|w| w.cast::<ICoreWebView2_8>()) {
             let _ = w.IsDocumentPlayingAudio(&mut on);
         }
     }
@@ -83,7 +82,7 @@ fn playing_audio(t: &Tab) -> bool {
 /// The id the engine gives the tab's page, to match it to a process.
 fn frame_id(t: &Tab) -> Option<u32> {
     let mut id = 0;
-    unsafe { t.view.webview().cast::<ICoreWebView2_20>().ok()?.FrameId(&mut id).ok()? };
+    unsafe { t.view.webview()?.cast::<ICoreWebView2_20>().ok()?.FrameId(&mut id).ok()? };
     Some(id)
 }
 
@@ -204,7 +203,9 @@ impl App {
         self.sync_side();
         if !on {
             self.gx.keys = None;
-            let asleep: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tabs[*i].asleep).collect();
+            // Memory Saver's sleeping tabs stay asleep, and unloaded ones stay unloaded.
+            let saver = self.settings.b("memory_saver");
+            let asleep: Vec<usize> = (0..self.tabs.len()).filter(|i| !saver && self.tabs[*i].asleep && self.tabs[*i].view.loaded()).collect();
             if !asleep.is_empty() {
                 for i in asleep {
                     self.wake_tab(i);
@@ -231,26 +232,26 @@ impl App {
         let watch = net || (on && self.gx.side.open);
         for t in &self.tabs {
             let front = self.page_visible(t.id);
-            let core = t.view.webview();
+            let (Some(view), Some(core)) = (t.view.get(), t.view.webview()) else { continue };
             let slowed = net && !(auto && self.gx.tune.playing(t.id, now)); // a video keeps full speed
             t.net.set(&core, watch, limits::tab_speed(slowed, s.n("gx_net_down"), front), limits::tab_speed(slowed, s.n("gx_net_up"), front));
-            crate::perf::apply(&t.view, &core, &t.calm_script, calm);
+            crate::perf::apply(view, &core, &t.calm_script, calm);
             set_muted(&core, t.muted || (on && (self.gx.side.mute_all || (s.b("gx_mute") && !front))));
         }
         // Sidebar apps keep their sound in the background, so music carries on.
         for (_, t) in &self.gx.side.apps {
-            let core = t.view.webview();
+            let (Some(view), Some(core)) = (t.view.get(), t.view.webview()) else { continue };
             let slowed = net && !(auto && self.gx.tune.playing(t.id, now));
             t.net.set(&core, watch, limits::tab_speed(slowed, s.n("gx_net_down"), false), limits::tab_speed(slowed, s.n("gx_net_up"), false));
-            crate::perf::apply(&t.view, &core, &t.calm_script, calm);
+            crate::perf::apply(view, &core, &t.calm_script, calm);
             set_muted(&core, t.muted || self.gx.side.mute_all);
         }
     }
 
     // ------------------------------------------------------------------ tabs asleep
 
-    fn can_sleep(&self, t: &Tab) -> bool {
-        !self.page_visible(t.id) && !t.asleep && !t.loading && !pages::is_internal(&t.url) && !playing_audio(t) && t.id != self.popped && !self.gx.downloads.busy(t.id)
+    pub(crate) fn can_sleep(&self, t: &Tab) -> bool {
+        !self.page_visible(t.id) && !t.asleep && !t.loading && !t.pinned && !pages::is_internal(&t.url) && !crate::memory::must_stay(&t.url) && !playing_audio(t) && t.id != self.popped && !self.gx.downloads.busy(t.id)
     }
 
     /// Freezes a background tab and asks the engine to give back its memory. It carries on where
@@ -261,7 +262,7 @@ impl App {
             return false;
         }
         self.tabs[i].asleep = true;
-        let core = self.tabs[i].view.webview();
+        let Some(core) = self.tabs[i].view.webview() else { return false };
         unsafe {
             if let Ok(w) = core.cast::<ICoreWebView2_19>() {
                 let _ = w.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
@@ -285,8 +286,13 @@ impl App {
             return;
         }
         self.tabs[i].asleep = false;
+        self.tabs[i].clean = false;
+        let Some(core) = self.tabs[i].view.webview() else {
+            self.load_tab(i);
+            return;
+        };
         unsafe {
-            if let Ok(w) = self.tabs[i].view.webview().cast::<ICoreWebView2_3>() {
+            if let Ok(w) = core.cast::<ICoreWebView2_3>() {
                 let _ = w.Resume();
             }
         }
@@ -433,7 +439,7 @@ impl App {
     /// Asks the engine which process draws which page; the answer arrives as Ev::Frames.
     fn request_frames(&mut self) {
         self.gx.asked_frames = Some(Instant::now());
-        let Some(t) = self.tabs.first() else { return };
+        let Some(core) = self.tabs.iter().find_map(|t| t.view.webview()) else { return };
         let proxy = self.proxy.clone();
         let handler = GetProcessExtendedInfosCompletedHandler::create(Box::new(move |_, list| {
             let Some(list) = list else { return Ok(()) };
@@ -469,7 +475,7 @@ impl App {
             Ok(())
         }));
         unsafe {
-            if let Ok(env) = t.view.webview().cast::<ICoreWebView2_2>().and_then(|w| w.Environment()).and_then(|e| e.cast::<ICoreWebView2Environment13>()) {
+            if let Ok(env) = core.cast::<ICoreWebView2_2>().and_then(|w| w.Environment()).and_then(|e| e.cast::<ICoreWebView2Environment13>()) {
                 let _ = env.GetProcessExtendedInfos(&handler);
             }
         }

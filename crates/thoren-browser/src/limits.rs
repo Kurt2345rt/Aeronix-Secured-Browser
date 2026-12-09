@@ -236,13 +236,14 @@ pub fn tab_speed(limited: bool, kb_per_second: i64, in_front: bool) -> i64 {
 }
 
 /// What has been asked of the engine for one tab.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Default)]
 struct Asked {
     watching: bool,
     down: i64,
     up: i64,
 }
 
+#[derive(Default)]
 pub struct TabNet {
     asked: Cell<Asked>,
     /// Frames from other sites and workers inside the tab, which are limited separately.

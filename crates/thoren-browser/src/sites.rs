@@ -100,7 +100,7 @@ impl App {
         }
         self.apply_settings();
         if let Some(t) = self.active_tab() {
-            let _ = unsafe { t.view.webview().Reload() };
+            let _ = t.view.reload();
         }
     }
 

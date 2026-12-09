@@ -4,7 +4,6 @@
 use serde_json::{json, Value};
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use windows::core::HSTRING;
-use wry::WebViewExtWindows;
 
 use crate::{item, pages, App, Ev};
 
@@ -40,7 +39,8 @@ impl App {
             Ok(())
         }));
         unsafe {
-            let _ = t.view.webview().CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(args), &done);
+            let Some(core) = t.view.webview() else { return };
+            let _ = core.CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(args), &done);
         }
     }
 

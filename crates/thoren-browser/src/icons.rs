@@ -192,8 +192,9 @@ impl App {
     /// page, which asks the site nothing more, otherwise by fetching it.
     pub(crate) fn icon_for_new_site(&mut self, site: &str) {
         self.icons_asked.remove(site);
-        match self.active_tab().filter(|t| same_host(&t.url, site) && has_icon(&t.view)) {
-            Some(t) => from_engine(&t.view.webview(), site.to_string(), self.proxy.clone()),
+        let page = self.active_tab().filter(|t| same_host(&t.url, site) && t.view.get().is_some_and(has_icon));
+        match page.and_then(|t| t.view.webview()) {
+            Some(core) => from_engine(&core, site.to_string(), self.proxy.clone()),
             None => self.grab_icon(site),
         }
     }

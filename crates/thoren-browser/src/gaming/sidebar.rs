@@ -240,7 +240,9 @@ impl App {
             }
             let _ = t.view.set_visible(show);
             if show {
-                bring_to_front(&t.view);
+                if let Some(view) = t.view.get() {
+                    bring_to_front(view);
+                }
             }
         }
         // A menu or card that is open stays above the strip, also while the strip slides.
@@ -379,7 +381,9 @@ impl App {
                 let (w, h) = self.size();
                 if let Some(t) = self.build_page(page, &url, private, rect(-w, h, 10.0, 10.0), APP_ZOOM, None) {
                     if id.starts_with(OWN) {
-                        self.watch_app_icon(&t.view, &url);
+                        if let Some(view) = t.view.get() {
+                            self.watch_app_icon(view, &url);
+                        }
                     }
                     self.gx.side.apps.push((id, t));
                 }
@@ -460,7 +464,7 @@ impl App {
     /// An app went to another page.
     pub(crate) fn side_app_changed(&mut self, id: u32) {
         let Some((_, t)) = self.gx.side.apps.iter_mut().find(|(_, t)| t.id == id) else { return };
-        if let Ok(u) = t.view.url() {
+        if let Some(u) = t.view.url() {
             t.url = u;
         }
         t.can_back = t.view.can_go_back().unwrap_or(false);
@@ -729,16 +733,12 @@ impl App {
             "width-done" => self.settings.save(),
             "app-back" => {
                 if let Some(t) = self.open_app() {
-                    unsafe {
-                        let _ = t.view.webview().GoBack();
-                    }
+                    let _ = t.view.go_back();
                 }
             }
             "app-reload" => {
                 if let Some(t) = self.open_app() {
-                    unsafe {
-                        let _ = t.view.webview().Reload();
-                    }
+                    let _ = t.view.reload();
                 }
             }
             "app-tab" => {

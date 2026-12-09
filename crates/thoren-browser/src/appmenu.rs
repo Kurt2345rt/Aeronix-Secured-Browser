@@ -11,7 +11,6 @@ use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_
 use windows::core::HSTRING;
 use windows::Win32::System::Com::{STGM_CREATE, STGM_WRITE};
 use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
-use wry::WebViewExtWindows;
 
 use crate::{item, item_x, message_box, sep, shields, store, App, Ev, Mode, NEWTAB, SETTINGS};
 
@@ -219,7 +218,7 @@ impl App {
         self.clear_recent();
         crate::history::clear();
         self.closed.clear();
-        if let Some(t) = self.tabs.first() {
+        if let Some(t) = self.tabs.iter().find(|t| t.view.loaded()) {
             let _ = t.view.clear_all_browsing_data();
         }
     }
@@ -308,7 +307,8 @@ impl App {
                 let _ = proxy.send_event(Ev::Screenshot(done.clone(), result.is_ok()));
                 Ok(())
             }));
-            let _ = t.view.webview().CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &handler);
+            let Some(core) = t.view.webview() else { return };
+            let _ = core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &handler);
         }
     }
 }

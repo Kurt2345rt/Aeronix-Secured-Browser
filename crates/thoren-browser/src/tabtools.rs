@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2CookieList, ICoreWebView2_2};
 use webview2_com::{take_pwstr, CallDevToolsProtocolMethodCompletedHandler, GetCookiesCompletedHandler};
 use windows::core::{Interface, HSTRING, PWSTR};
-use wry::WebViewExtWindows;
 
 use crate::{history, item, item_x, pages, sep, shields, store, App, Tab, NEWTAB, NEWTAB_PRIVATE};
 
@@ -217,16 +216,21 @@ impl App {
         let of_site = |u: &str| web::is_within(&shields::host_of(u), &site);
 
         // Leave the site first, so its pages do not write their data back.
-        for t in self.tabs.iter().filter(|t| t.private == private && of_site(&t.url)) {
-            let _ = t.view.load_url(if private { NEWTAB_PRIVATE } else { NEWTAB });
+        let empty = if private { NEWTAB_PRIVATE } else { NEWTAB };
+        for t in self.tabs.iter_mut().filter(|t| t.private == private && of_site(&t.url)) {
+            // An unloaded tab must not load the site again later either.
+            if !t.view.loaded() {
+                (t.url, t.title) = (empty.into(), String::new());
+            }
+            let _ = t.view.load_url(empty);
         }
         history::forget(&site);
         self.recent.retain(|b| !of_site(&b.url));
         store::save_recent(&self.recent);
         self.closed.retain(|(u, _)| !of_site(u));
 
-        let Some(i) = self.tab_index(id) else { return };
-        let core = self.tabs[i].view.webview();
+        // Any loaded tab of the same kind reaches the same stored data.
+        let Some(core) = self.tabs.iter().filter(|t| t.private == private).find_map(|t| t.view.webview()) else { return };
         let scheme = if url.starts_with("http://") { "http" } else { "https" };
         for origin in [format!("{scheme}://{site}"), format!("{scheme}://www.{site}")] {
             let params = json!({"origin": origin, "storageTypes": "all"}).to_string();
