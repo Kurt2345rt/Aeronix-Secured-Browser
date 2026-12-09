@@ -161,6 +161,18 @@ pub fn watch_page_focus(controller: &ICoreWebView2Controller, id: u32, proxy: Ev
     }
 }
 
+/// The same for the shared new tab page, which belongs to whichever tab is showing it.
+pub fn watch_shared_focus(controller: &ICoreWebView2Controller, owner: std::sync::Arc<std::sync::atomic::AtomicU32>, proxy: EventLoopProxy<Ev>) {
+    let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {
+        let _ = proxy.send_event(Ev::PageFocused(owner.load(std::sync::atomic::Ordering::Relaxed)));
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe {
+        let _ = controller.add_GotFocus(&handler, &mut token);
+    }
+}
+
 /// Keyboard shortcuts while a web page has the keyboard. They come from WebView2 itself, so a
 /// website cannot send them.
 pub fn watch_keys(controller: &ICoreWebView2Controller, proxy: EventLoopProxy<Ev>) {

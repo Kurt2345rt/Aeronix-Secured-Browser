@@ -812,6 +812,8 @@ window.ntSuggest = (o) => {
   sgPick = o.picked == null ? -1 : o.picked; sgOwn = $('q').value;
   sgMerge();
 };
+// Another new tab takes over this page: it starts empty.
+window.__ntReset = () => { $('q').value = ''; sgClose(); };
 window.ntOnline = (o) => {
   if (o.seq !== sgSeq || document.activeElement !== $('q')) return;
   sgOnline = o.items; sgMerge();

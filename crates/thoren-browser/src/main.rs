@@ -98,6 +98,10 @@ pub enum Ev {
     UpdateFetched(Result<updates::Fetched, String>),
     /// A tab left alone for a while says whether anything was typed into it.
     Idle(u32, bool),
+    /// A message from the shared new tab page: the tab showing it, and what it said.
+    Home(u32, String),
+    /// A new tab goes somewhere: it gets a page of its own for that.
+    LeaveHome(u32, String),
     /// Ideas from the search engine for the new tab page's search box: tab, request, ideas.
     SearchIdeas(u32, u64, Vec<String>),
     /// Windows Hello answered.
@@ -325,6 +329,12 @@ struct App {
     new_version: String,
     update: updates::Update,
     memory_checked: Instant,
+    /// The computer was short of memory at the last look.
+    memory_low: bool,
+    /// The new tab page that all new tabs share (see memory.rs).
+    home: Option<std::rc::Rc<memory::Home>>,
+    /// Tabs that began as a new tab: Back from their first page goes to the new tab page again.
+    from_home: std::collections::HashSet<u32>,
     /// Recently visited sites; stays empty unless the new tab page is set to show them.
     recent: Vec<store::Bookmark>,
     last_state: String,
@@ -783,7 +793,8 @@ impl App {
         self.next_id += 1;
         let zoom = self.page_zoom(url);
         let bounds = self.content_rect();
-        let Some(mut tab) = self.build_page(id, url, private, bounds, zoom, opener) else { return };
+        let shared = if url == NEWTAB && !private { self.home_tab(id) } else { None };
+        let Some(mut tab) = shared.or_else(|| self.build_page(id, url, private, bounds, zoom, opener)) else { return };
         tab.pinned = pinned;
         let at = if pinned { self.tabs.iter().filter(|t| t.pinned).count() } else { self.tabs.len() };
         self.tabs.insert(at, tab);
@@ -949,6 +960,7 @@ impl App {
         self.keep_side_panel();
         let before = self.active;
         self.active = id;
+        self.settle_home();
         // "Translate this page?" was about the tab you just left.
         if self.mode == Mode::Notice && self.pw_offer.is_none() && self.translate_offer.as_ref().is_some_and(|(tab, ..)| *tab != id) {
             self.translate_offer = None;
@@ -1276,6 +1288,11 @@ impl App {
     fn load_in(&self, id: u32, url: &str) {
         let page = self.tab_index(id).map(|i| &self.tabs[i]).or_else(|| self.side_app(id));
         if let Some(t) = page {
+            // A new tab has no page of its own: it gets one for where it goes.
+            if t.view.is_home() {
+                let _ = self.proxy.send_event(Ev::LeaveHome(id, url.to_string()));
+                return;
+            }
             self.nav.tabs.ask(id, url);
             let _ = t.view.load_url(url);
         }
@@ -2043,7 +2060,13 @@ impl App {
             }
             "back" => {
                 if let Some(t) = self.active_tab() {
-                    let _ = t.view.go_back();
+                    if !t.view.can_go_back().unwrap_or(false) && self.from_home.contains(&t.id) {
+                        let id = t.id;
+                        self.from_home.remove(&id);
+                        self.load_in(id, if self.tabs.iter().any(|t| t.id == id && t.private) { NEWTAB_PRIVATE } else { NEWTAB });
+                    } else {
+                        let _ = t.view.go_back();
+                    }
                 }
             }
             "forward" => {
@@ -2523,6 +2546,8 @@ impl App {
             Ev::UpdateAnswer(answer) => self.update_answer(answer),
             Ev::UpdateFetched(result) => self.update_fetched(result),
             Ev::Idle(id, typed) => self.tab_idle(id, typed),
+            Ev::Home(id, m) => self.on_content(id, NEWTAB, &m),
+            Ev::LeaveHome(id, url) => self.leave_home(id, &url),
             Ev::SearchIdeas(id, seq, items) => self.search_ideas(id, seq, items),
             Ev::Warn(id, url, reason, level) => {
                 thoren_core::log::write(format!("Thoren Browser: warned before opening {}", shields::host_of(&url)));
@@ -2608,12 +2633,13 @@ impl App {
     }
 
     fn refresh_tab(&mut self, i: usize) {
+        let from_home = self.from_home.contains(&self.tabs[i].id);
         let t = &mut self.tabs[i];
         let was_own = own_page(&t.url);
         if let Some(u) = t.view.url() {
             t.url = u;
         }
-        t.can_back = t.view.can_go_back().unwrap_or(false);
+        t.can_back = t.view.can_go_back().unwrap_or(false) || from_home;
         t.can_fwd = t.view.can_go_forward().unwrap_or(false);
         // The tab went from Settings or History to a website, or back: the zoom follows.
         if own_page(&t.url) != was_own {
@@ -2929,6 +2955,9 @@ fn main() {
         new_version: String::new(),
         update: Default::default(),
         memory_checked: Instant::now(),
+        memory_low: false,
+        home: None,
+        from_home: Default::default(),
         recent: Vec::new(),
         last_state: String::new(),
         last_session: String::new(),
@@ -3022,7 +3051,7 @@ fn main() {
                 let before = app.next_id;
                 let front = i == active.min(tabs.len() - 1);
                 // As in other browsers, the tabs behind load when you first go to them.
-                if !front && !*pinned && app.settings.b("memory_saver") && store::is_web_url(u) && !pages::is_internal(u) {
+                if !front && !*pinned && store::is_web_url(u) && !pages::is_internal(u) {
                     app.add_unloaded_tab(u, &titles[i]);
                 } else {
                     app.open_tab_ex(u, false, *pinned, front);
@@ -3084,6 +3113,10 @@ fn main() {
                 app.hide_suggestions();
                 app.layout();
                 app.fit_safety(app.safety_height);
+                // The update card sits at the window's right edge, so it moves when the window does.
+                if app.popup == "update" && app.mode == Mode::Notice && app.size().0 >= 2.0 {
+                    app.show_update();
+                }
                 app.push_state();
             }
             Event::UserEvent(ev) => app.on_event(ev),
